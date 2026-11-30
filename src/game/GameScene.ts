@@ -2331,7 +2331,8 @@ export class GameScene extends Phaser.Scene {
         }
         this.showStartScreen();
       },
-      this.getSettingsController()
+      this.getSettingsController(),
+      this.runDaily === null
     );
   }
 

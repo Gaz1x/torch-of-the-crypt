@@ -1890,8 +1890,8 @@ export function drawStartScreen(
   };
 
   // --------------------------------------------------------- СПУСК ДНЯ
-  // Компактная карточка над колонкой меню: не закрывает логотип,
-  // центральную арку, костёр и сидящего стража.
+  // Компактная карточка над колонкой меню: три строки текста и чип-кнопка,
+  // чтобы не закрывать логотип, центральную арку и сидящего стража.
   const dailyProfile = profileController.getProfile();
   const dailyKey = getDailyKey();
   const dailyRun = getDailyRun(dailyKey, dailyProfile.unlockedLevels);
@@ -1900,11 +1900,11 @@ export function drawStartScreen(
   const dailyLevelName = LEVELS[dailyRun.levelIndex]?.name ?? '';
   const dailyTrialNames = dailyRun.trials.map((key) => TRIALS[key].name).join(' · ');
 
-  const dailyPanel = createPanel(scene, 840, 16, 320, 124, UI_COLORS.mana, {
+  const dailyPanel = createPanel(scene, 840, 16, 320, 96, UI_COLORS.mana, {
     alpha: 0.96,
   });
 
-  const dailyHeader = scene.add.text(856, 32, `СПУСК ДНЯ · ${formatDailyKey(dailyKey)}`, {
+  const dailyHeader = scene.add.text(856, 34, `СПУСК ДНЯ · ${formatDailyKey(dailyKey)}`, {
     fontFamily: UI_FONT.body,
     fontSize: '9px',
     fontStyle: 'bold',
@@ -1912,7 +1912,7 @@ export function drawStartScreen(
     letterSpacing: 1,
   }).setOrigin(0, 0.5);
 
-  const dailyReward = scene.add.text(1144, 32, `ЭХО ×${DAILY_ECHO_BONUS.toFixed(1)}`, {
+  const dailyReward = scene.add.text(1144, 34, `ЭХО ×${DAILY_ECHO_BONUS.toFixed(1)}`, {
     fontFamily: UI_FONT.mono,
     fontSize: '10px',
     fontStyle: 'bold',
@@ -1932,38 +1932,37 @@ export function drawStartScreen(
     }
   ).setOrigin(0, 0.5);
 
-  const dailyTrials = scene.add.text(856, 68, `ИСПЫТАНИЯ · ${dailyTrialNames}`, {
+  // Испытаний всегда два, поэтому строка умещается без переноса.
+  const dailyTrials = scene.add.text(856, 66, `ИСПЫТАНИЯ · ${dailyTrialNames}`, {
     fontFamily: UI_FONT.body,
-    fontSize: '8px',
+    fontSize: '7px',
     color: '#c3cedd',
     letterSpacing: 0.3,
-    wordWrap: { width: 288 },
   }).setOrigin(0, 0.5);
 
   const dailyStatus = scene.add.text(
     856,
-    88,
+    86,
     dailyUsed
       ? dailyProfile.daily.bestRank
-        ? `ИСПОЛЬЗОВАНА · ЛУЧШИЙ РЕЗУЛЬТАТ ${dailyProfile.daily.bestRank} · ${formatNumber(dailyProfile.daily.bestScore)}`
+        ? `ЛУЧШИЙ РЕЗУЛЬТАТ ${dailyProfile.daily.bestRank} · ${formatNumber(dailyProfile.daily.bestScore)}`
         : 'ПОПЫТКА ИСПОЛЬЗОВАНА'
       : 'ОДНА ПОПЫТКА В ДЕНЬ',
     {
       fontFamily: UI_FONT.body,
-      fontSize: '8px',
+      fontSize: '7px',
       fontStyle: 'bold',
       color: dailyUsed ? '#8b9bb0' : '#7dd3fc',
       letterSpacing: 0.3,
-      wordWrap: { width: 288 },
     }
   ).setOrigin(0, 0.5);
 
-  const dailyButton = createButton(scene, 1000, 116, 288, 26, dailyUsed ? 'ЗАВТРА' : 'НАЧАТЬ', {
+  const dailyButton = createButton(scene, 1096, 86, 96, 20, dailyUsed ? 'ЗАВТРА' : 'НАЧАТЬ', {
     variant: dailyUsed ? 'ghost' : 'primary',
     accent: UI_COLORS.mana,
     accentHex: '#e0f2fe',
     onClick: () => profileController.startDaily(),
-    fontSize: 10,
+    fontSize: 8,
   });
   if (dailyUsed) {
     dailyButton.background.disableInteractive();
@@ -2404,19 +2403,39 @@ function drawResultScreen(
   const primaryY = newAchievements.length > 0 ? 236 : 226;
   const secondaryY = newAchievements.length > 0 ? 298 : 288;
 
-  const primaryButton = createButton(scene, 0, primaryY, 340, 58, options.primaryLabel, {
+  // В «Спуске дня» второй попытки нет: единственная кнопка ведёт в лагерь,
+  // а на месте второй строки остаётся напоминание о завтрашнем сбросе.
+  const daily = stats.daily;
+  const primaryLabel = daily ? 'В ЛАГЕРЬ' : options.primaryLabel;
+  const primaryAction = daily ? options.onBackToMenu : options.onRetry;
+
+  const primaryButton = createButton(scene, 0, primaryY, 340, 58, primaryLabel, {
     variant: 'primary',
     accent: options.accent,
     accentHex: options.primaryTextColor,
-    onClick: options.onRetry,
+    onClick: primaryAction,
     fontSize: 17,
   });
+
+  const dailyNote = scene.add.text(
+    0,
+    secondaryY,
+    'ПОПЫТКА НА СЕГОДНЯ ИСПОЛЬЗОВАНА · ЖДИТЕ ЗАВТРА',
+    {
+      fontFamily: UI_FONT.body,
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#7dd3fc',
+      letterSpacing: 1,
+    }
+  ).setOrigin(0.5).setVisible(daily);
 
   const secondaryButton = createButton(scene, 0, secondaryY, 300, 46, 'В ЛАГЕРЬ', {
     variant: 'secondary',
     onClick: options.onBackToMenu,
     fontSize: 14,
   });
+  secondaryButton.container.setVisible(!daily);
 
   card.add([
     badge,
@@ -2429,6 +2448,7 @@ function drawResultScreen(
     trialText,
     achievementText,
     primaryButton.container,
+    dailyNote,
     secondaryButton.container,
   ]);
   screen.add(card);
@@ -2488,7 +2508,9 @@ export function drawPauseScreen(
   onResume: () => void,
   onRestart: () => void,
   onBackToMenu: () => void,
-  settingsController: SettingsController
+  settingsController: SettingsController,
+  /** В «Спуске дня» рестарт запрещён: попытка уже потрачена. */
+  allowRestart = true
 ): void {
   const screen = createScreenBase(scene, overlay, UI_COLORS.ember);
   const card = scene.add.container(scene.scale.width / 2, scene.scale.height / 2);
@@ -2558,20 +2580,17 @@ export function drawPauseScreen(
     }
   ).setOrigin(0.5);
 
-  const resumeButton = createButton(scene, 0, 126, 340, 56, 'ПРОДОЛЖИТЬ', {
+  const resumeButton = createButton(scene, 0, allowRestart ? 126 : 150, 340, 56, 'ПРОДОЛЖИТЬ', {
     variant: 'primary',
     accent: UI_COLORS.ember,
     onClick: onResume,
     fontSize: 16,
   });
 
-  const restartButton = createButton(scene, 0, 190, 340, 48, 'НАЧАТЬ ЗАНОВО', {
-    variant: 'secondary',
-    onClick: onRestart,
-    fontSize: 14,
-  });
+  // Без рестарта нижний ряд поднимается, чтобы в карточке не осталось дыры.
+  const bottomRowY = allowRestart ? 246 : 214;
 
-  const settingsButton = createButton(scene, -100, 246, 190, 40, 'НАСТРОЙКИ', {
+  const settingsButton = createButton(scene, -100, bottomRowY, 190, 40, 'НАСТРОЙКИ', {
     variant: 'ghost',
     accent: UI_COLORS.brass,
     accentHex: '#f0c674',
@@ -2579,7 +2598,7 @@ export function drawPauseScreen(
     fontSize: 12,
   });
 
-  const menuButton = createButton(scene, 100, 246, 190, 40, 'В ЛАГЕРЬ', {
+  const menuButton = createButton(scene, 100, bottomRowY, 190, 40, 'В ЛАГЕРЬ', {
     variant: 'ghost',
     accent: UI_COLORS.brass,
     accentHex: '#f0c674',
@@ -2587,16 +2606,16 @@ export function drawPauseScreen(
     fontSize: 12,
   });
 
-  card.add([
-    badge,
-    title,
-    divider,
-    hint,
-    resumeButton.container,
-    restartButton.container,
-    settingsButton.container,
-    menuButton.container,
-  ]);
+  card.add([badge, title, divider, hint, resumeButton.container]);
+  if (allowRestart) {
+    const restartButton = createButton(scene, 0, 190, 340, 48, 'НАЧАТЬ ЗАНОВО', {
+      variant: 'secondary',
+      onClick: onRestart,
+      fontSize: 14,
+    });
+    card.add(restartButton.container);
+  }
+  card.add([settingsButton.container, menuButton.container]);
   screen.add(card);
 
   const settingsModal = createSettingsModal(scene, screen, settingsController);

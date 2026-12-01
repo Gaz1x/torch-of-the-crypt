@@ -66,7 +66,7 @@ import {
 // ============================================================================
 
 const FLOOR_ROMAN = ['I', 'II', 'III'] as const;
-const LEVEL_ROMAN = ['I', 'II', 'III', 'IV', 'V'] as const;
+const LEVEL_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'] as const;
 
 /** На сенсорных экранах подсказки про клавиши заменяются на жесты. */
 export function isTouchUi(): boolean {
@@ -1199,11 +1199,13 @@ function createGuardBookModal(
     color: '#7c8ba1',
   }).setOrigin(1, 0);
 
+  // Восемнадцать карточек — шесть рядов по три. Шаг сжат, чтобы последний
+  // ряд не упирался в нижнюю рамку книги.
   const achievementCards = ACHIEVEMENTS.map((definition, index) => {
     const column = index % 3;
     const row = Math.floor(index / 3);
-    const card = scene.add.container(350 + column * 290, 198 + row * 80);
-    const cardPanel = createPanel(scene, -140, 0, 280, 74, 0x4b5d77, { alpha: 0.95 });
+    const card = scene.add.container(350 + column * 290, 198 + row * 78);
+    const cardPanel = createPanel(scene, -140, 0, 280, 72, 0x4b5d77, { alpha: 0.95 });
     const diamond = scene.add.rectangle(-116, 24, 10, 10, UI_COLORS.panelLine, 0.6).setAngle(45);
     const name = scene.add.text(-96, 12, definition.name, {
       fontFamily: UI_FONT.body,
@@ -1271,12 +1273,14 @@ function createGuardBookModal(
     color: '#7c8ba1',
   }).setOrigin(1, 0);
 
+  // Двадцать семь записей: шесть колонок по пять рядов. Карточки ниже и уже,
+  // чтобы весь бестиарий помещался в книгу без прокрутки.
   const bestiaryCards = BESTIARY_ENTRIES.map((entry, index) => {
-    const column = index % 5;
-    const row = Math.floor(index / 5);
-    const card = scene.add.container(290 + column * 175, 198 + row * 100);
-    const cardPanel = createPanel(scene, -80, 0, 160, 92, 0x4b5d77, { alpha: 0.95 });
-    const artHolder = scene.add.container(0, 28);
+    const column = index % 6;
+    const row = Math.floor(index / 6);
+    const card = scene.add.container(240 + column * 160, 198 + row * 90);
+    const cardPanel = createPanel(scene, -75, 0, 150, 84, 0x4b5d77, { alpha: 0.95 });
+    const artHolder = scene.add.container(0, 26);
 
     const isBoss = entry.kind === 'boss';
     const radius = isBoss
@@ -1304,19 +1308,19 @@ function createGuardBookModal(
     visual.hpBarBack?.destroy();
     artHolder.add(visual.container);
 
-    const name = scene.add.text(0, 58, entry.name, {
+    const name = scene.add.text(0, 56, entry.name, {
       fontFamily: UI_FONT.body,
       fontSize: '9px',
       fontStyle: 'bold',
       color: '#7c8ba1',
       letterSpacing: 0.3,
     }).setOrigin(0.5);
-    const role = scene.add.text(0, 72, entry.role, {
+    const role = scene.add.text(0, 68, entry.role, {
       fontFamily: UI_FONT.body,
       fontSize: '7px',
       color: '#64748b',
     }).setOrigin(0.5);
-    const count = scene.add.text(72, 8, '', {
+    const count = scene.add.text(66, 6, '', {
       fontFamily: UI_FONT.mono,
       fontSize: '9px',
       fontStyle: 'bold',
@@ -1361,14 +1365,26 @@ function createGuardBookModal(
     }
   );
 
-  // Пять локаций должны поместиться в окно без прокрутки: строки ниже,
-  // а чипы ступеней — в одну компактную полосу.
+  // Десять локаций: две колонки по пять строк. Внутри карточки — три тонкие
+  // строки ступеней, чтобы всё помещалось в книгу без прокрутки.
+  const MASTERY_CARD_WIDTH = 460;
+  const MASTERY_CARD_HEIGHT = 86;
   const masteryRows = LEVELS.map((level, index) => {
-    const card = scene.add.container(0, 200 + index * 80);
-    const cardPanel = createPanel(scene, 210, 0, 860, 72, 0x4b5d77, { alpha: 0.95 });
+    const column = index % 2;
+    const row = Math.floor(index / 2);
+    const card = scene.add.container(170 + column * 480, 198 + row * 92);
+    const cardPanel = createPanel(
+      scene,
+      0,
+      0,
+      MASTERY_CARD_WIDTH,
+      MASTERY_CARD_HEIGHT,
+      0x4b5d77,
+      { alpha: 0.95 }
+    );
     const name = scene.add.text(
-      230,
-      8,
+      12,
+      7,
       `ЛОКАЦИЯ ${LEVEL_ROMAN[index] ?? index + 1} · ${level.name.toUpperCase()}`,
       {
         fontFamily: UI_FONT.display,
@@ -1378,45 +1394,42 @@ function createGuardBookModal(
         letterSpacing: 1,
       }
     );
-    const wins = scene.add.text(1050, 10, '', {
+    const wins = scene.add.text(MASTERY_CARD_WIDTH - 12, 9, '', {
       fontFamily: UI_FONT.mono,
       fontSize: '9px',
       fontStyle: 'bold',
       color: '#c3cedd',
     }).setOrigin(1, 0);
 
-    // Панель кладём первой, иначе она закроет чипы ступеней.
+    // Панель кладём первой, иначе она закроет строки ступеней.
     card.add([cardPanel, name, wins]);
 
     const steps = MASTERY_STEPS.map((step, stepIndex) => {
-      const chip = scene.add.container(230 + stepIndex * 284, 52);
-      // Левый край чипа совпадает с отступом строки, иначе он торчит из панели.
+      const y = 32 + stepIndex * 18;
       const bg = scene.add
-        .rectangle(0, 0, 272, 34, 0x0f1626, 0.92)
-        .setOrigin(0, 0.5)
-        .setStrokeStyle(1, UI_COLORS.panelLine, 0.8);
-      const stepTitle = scene.add.text(10, -14, step.title, {
+        .rectangle(8, y - 2, MASTERY_CARD_WIDTH - 16, 17, 0x0f1626, 0.92)
+        .setOrigin(0, 0)
+        .setStrokeStyle(1, UI_COLORS.panelLine, 0.6);
+      const stepTitle = scene.add.text(12, y, step.title, {
         fontFamily: UI_FONT.body,
         fontSize: '8px',
         fontStyle: 'bold',
         color: '#7c8ba1',
         letterSpacing: 1,
       });
-      const effect = scene.add.text(10, -2, step.effect, {
+      const effect = scene.add.text(150, y, step.effect, {
         fontFamily: UI_FONT.body,
         fontSize: '7px',
         color: '#64748b',
-        wordWrap: { width: 198 },
       });
-      const progress = scene.add.text(262, -14, '', {
+      const progress = scene.add.text(MASTERY_CARD_WIDTH - 12, y, '', {
         fontFamily: UI_FONT.mono,
         fontSize: '8px',
         fontStyle: 'bold',
         color: '#64748b',
       }).setOrigin(1, 0);
 
-      chip.add([bg, stepTitle, effect, progress]);
-      card.add(chip);
+      card.add([bg, stepTitle, effect, progress]);
       return { step, bg, stepTitle, effect, progress };
     });
 
@@ -1602,10 +1615,12 @@ function createGuardBookModal(
   // Сразу выбираем вкладку, чтобы они не перехватывали клики по лагерю.
   setTab('ACHIEVEMENTS');
 
-  const closeButton = createButton(scene, 640, 626, 220, 46, 'ЗАКРЫТЬ', {
+  // Кнопка закрытия переехала в шапку: нижний ряд карточек достижений
+  // занимает всю ширину книги и раньше упирался в неё.
+  const closeButton = createButton(scene, 1032, 96, 150, 34, 'ЗАКРЫТЬ', {
     variant: 'secondary',
     onClick: () => close(),
-    fontSize: 13,
+    fontSize: 11,
   });
 
   modal.add([

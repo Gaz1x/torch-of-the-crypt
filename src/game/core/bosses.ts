@@ -11,7 +11,12 @@ export type BossTypeKey =
   | 'PALE_WARDEN'
   | 'ROT_MOTHER'
   | 'DROWNED_KING'
-  | 'ASH_LORD';
+  | 'ASH_LORD'
+  | 'GLASSBLOWER'
+  | 'BLIND_READER'
+  | 'HAMMERER'
+  | 'FROST_BELL'
+  | 'SHADE_WARDEN';
 
 /** Какой набор атак использует босс. */
 export type BossMechanic = 'CHARGER' | 'SHOOTER' | 'SUMMONER';
@@ -54,6 +59,8 @@ export interface BossConfig extends EnemyConfig {
   summonCount?: number;
   /** Кого именно призывает босс. */
   summonType?: EnemyTypeKey;
+  /** Подпись над боссом в момент призыва: у каждого своя. */
+  summonText?: string;
 }
 
 export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
@@ -160,6 +167,115 @@ export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
     summonInterval: 5,
     summonCount: 2,
     summonType: 'ASH_PRIEST',
+    enrageThreshold: 0.5,
+  },
+  GLASSBLOWER: {
+    name: 'Стеклодув',
+    behavior: 'BOSS',
+    mechanic: 'SHOOTER',
+    hp: 100,
+    speed: 52,
+    lightSlowFactor: 0.7,
+    radius: 42,
+    bodyColor: 0x08222b,
+    strokeColor: 0x22d3ee,
+    lightStrokeColor: 0xa5f3fc,
+    eyeColor: 0x67e8f9,
+    scoreValue: 160,
+    manaDrop: 170,
+    contactDamage: 1,
+    shotCooldown: 2.4,
+    shotCount: 6,
+    shotSpread: 0.8,
+    shotSpeed: 265,
+    enrageThreshold: 0.5,
+  },
+  BLIND_READER: {
+    name: 'Безглазый Чтец',
+    behavior: 'BOSS',
+    mechanic: 'SUMMONER',
+    hp: 112,
+    speed: 48,
+    lightSlowFactor: 0.7,
+    radius: 44,
+    bodyColor: 0x1a1408,
+    strokeColor: 0xb08a4a,
+    lightStrokeColor: 0xfde68a,
+    eyeColor: 0xfef3c7,
+    scoreValue: 180,
+    manaDrop: 185,
+    contactDamage: 1,
+    summonInterval: 5,
+    summonCount: 2,
+    summonType: 'SCRIBE',
+    summonText: 'СТРАНИЦЫ ШЕПЧУТ',
+    enrageThreshold: 0.55,
+  },
+  HAMMERER: {
+    name: 'Молотобоец',
+    behavior: 'BOSS',
+    mechanic: 'CHARGER',
+    hp: 124,
+    speed: 50,
+    lightSlowFactor: 0.7,
+    radius: 46,
+    bodyColor: 0x1a0d08,
+    strokeColor: 0xc2410c,
+    lightStrokeColor: 0xfb923c,
+    eyeColor: 0xfdba74,
+    scoreValue: 200,
+    manaDrop: 200,
+    contactDamage: 1,
+    chargeSpeed: 580,
+    chargeDamage: 2,
+    drainRadius: 80,
+    drainDuration: 2.5,
+    drainCooldown: 8,
+    chargeCooldown: 5,
+    enrageThreshold: 0.5,
+  },
+  FROST_BELL: {
+    name: 'Стылый Колокол',
+    behavior: 'BOSS',
+    mechanic: 'SHOOTER',
+    hp: 138,
+    speed: 46,
+    lightSlowFactor: 0.7,
+    radius: 48,
+    bodyColor: 0x081a28,
+    strokeColor: 0x0ea5e9,
+    lightStrokeColor: 0xbae6fd,
+    eyeColor: 0xe0f2fe,
+    scoreValue: 220,
+    manaDrop: 215,
+    contactDamage: 1,
+    shotCooldown: 2.8,
+    shotCount: 8,
+    shotSpread: 1.4,
+    shotSpeed: 225,
+    enrageThreshold: 0.45,
+  },
+  SHADE_WARDEN: {
+    name: 'Тень стража',
+    behavior: 'BOSS',
+    mechanic: 'CHARGER',
+    hp: 155,
+    speed: 58,
+    lightSlowFactor: 0.7,
+    radius: 50,
+    bodyColor: 0x140b1f,
+    strokeColor: 0x8b5cf6,
+    lightStrokeColor: 0xe9d5ff,
+    eyeColor: 0xf5d0fe,
+    scoreValue: 260,
+    manaDrop: 230,
+    contactDamage: 1,
+    chargeSpeed: 600,
+    chargeDamage: 3,
+    drainRadius: 110,
+    drainDuration: 3.5,
+    drainCooldown: 7,
+    chargeCooldown: 4.5,
     enrageThreshold: 0.5,
   },
 };

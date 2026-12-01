@@ -1707,7 +1707,13 @@ export class GameScene extends Phaser.Scene {
       duration: 260,
       ease: 'Quad.easeOut',
     });
-    showFloatingText(this, e.x, e.y - cfg.radius - 16, 'РОЙ ПРОБУЖДАЕТСЯ', '#a3e635');
+    showFloatingText(
+      this,
+      e.x,
+      e.y - cfg.radius - 16,
+      cfg.summonText ?? 'РОЙ ПРОБУЖДАЕТСЯ',
+      '#a3e635'
+    );
 
     const summonType = cfg.summonType ?? 'SWARMER';
     for (let i = 0; i < (cfg.summonCount ?? 2); i++) {

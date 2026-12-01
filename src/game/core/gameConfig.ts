@@ -12,6 +12,11 @@ export type EnemyTypeKey =
   | 'WATCHER'
   | 'DROWNED'
   | 'ASH_PRIEST'
+  | 'SHARD'
+  | 'SCRIBE'
+  | 'SLAG'
+  | 'FROST_REAPER'
+  | 'LIGHT_EATER'
   | 'ELITE_STALKER'
   | 'ELITE_BRUTE'
   | 'ELITE_BOMBER';
@@ -228,6 +233,86 @@ export const GAME_CONFIG = {
       attackRange: 360,
       attackCooldown: 2,
       projectileSpeed: 300,
+    },
+
+    // --- Новые типы шестой–десятой локаций ---
+    SHARD: {
+      name: 'Осколочник',
+      behavior: 'RANGED',
+      hp: 4,
+      speed: 115,
+      lightSlowFactor: 0.5,
+      radius: 15,
+      bodyColor: 0x0e2a33,
+      strokeColor: 0x67e8f9,
+      lightStrokeColor: 0xa5f3fc,
+      eyeColor: 0xe0f2fe,
+      scoreValue: 9,
+      manaDrop: 34,
+      attackRange: 400,
+      attackCooldown: 2.1,
+      projectileSpeed: 340,
+    },
+    SCRIBE: {
+      name: 'Переписчик',
+      behavior: 'CHASER',
+      hp: 2,
+      speed: 210,
+      lightSlowFactor: 0.5,
+      radius: 12,
+      bodyColor: 0x1f1a10,
+      strokeColor: 0xd6b45a,
+      lightStrokeColor: 0xfde68a,
+      eyeColor: 0xfef3c7,
+      scoreValue: 6,
+      manaDrop: 24,
+    },
+    SLAG: {
+      name: 'Шлаковик',
+      behavior: 'CHASER',
+      hp: 7,
+      speed: 80,
+      lightSlowFactor: 0.55,
+      radius: 24,
+      bodyColor: 0x1a0f0a,
+      strokeColor: 0x9a3412,
+      lightStrokeColor: 0xfb923c,
+      eyeColor: 0xfdba74,
+      scoreValue: 12,
+      manaDrop: 55,
+    },
+    FROST_REAPER: {
+      name: 'Стылый жнец',
+      behavior: 'RANGED',
+      hp: 5,
+      speed: 100,
+      lightSlowFactor: 0.45,
+      radius: 18,
+      bodyColor: 0x0b1e2d,
+      strokeColor: 0x38bdf8,
+      lightStrokeColor: 0xbae6fd,
+      eyeColor: 0xe0f2fe,
+      scoreValue: 11,
+      manaDrop: 40,
+      attackRange: 420,
+      attackCooldown: 2.4,
+      projectileSpeed: 300,
+    },
+    LIGHT_EATER: {
+      name: 'Светоед',
+      behavior: 'EXPLODER',
+      hp: 6,
+      speed: 135,
+      lightSlowFactor: 0.4,
+      radius: 20,
+      bodyColor: 0x120a20,
+      strokeColor: 0x7c3aed,
+      lightStrokeColor: 0xe9d5ff,
+      eyeColor: 0xf5d0fe,
+      scoreValue: 14,
+      manaDrop: 60,
+      explosionRadius: 170,
+      explosionWindup: 0.75,
     },
 
     // --- Элитные версии: тот же силуэт, другие статы и палитра ---

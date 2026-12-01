@@ -370,6 +370,261 @@ export function createEnemyVisual(
       break;
     }
 
+    case 'SHARD': {
+      // Осколочник: вытянутый кристалл с парящими обломками.
+      const shadowAura = scene.add.circle(0, 0, cfg.radius + 6, 0x083344, 0.4);
+
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [cfg.radius + 4, 0, 2, -cfg.radius, -cfg.radius, 0, 2, cfg.radius],
+          cfg.bodyColor
+        )
+        .setOrigin(0)
+        .setStrokeStyle(2, cfg.strokeColor);
+
+      const facet = scene.add
+        .polygon(
+          0,
+          0,
+          [cfg.radius, 0, 2, -cfg.radius * 0.8, -2, 0, 2, cfg.radius * 0.8],
+          0x155e75,
+          0.5
+        )
+        .setOrigin(0);
+
+      const shards = scene.add.graphics();
+      shards.fillStyle(cfg.lightStrokeColor, 0.75);
+      shards.fillTriangle(-cfg.radius - 7, -9, -cfg.radius - 1, -13, -cfg.radius - 2, -4);
+      shards.fillTriangle(-cfg.radius - 5, 10, cfg.radius * 0.1, 6, -cfg.radius - 6, 3);
+
+      const core = scene.add
+        .circle(2, 0, 4, cfg.lightStrokeColor, 0.9)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      glow = core;
+
+      const e1 = createEye(scene, 7, -3, 1.8, cfg.eyeColor);
+      const e2 = createEye(scene, 7, 3, 1.8, cfg.eyeColor);
+      eyes.push(e1.eye, e2.eye);
+
+      container.add([
+        shadowAura,
+        shards,
+        bodyShape,
+        facet,
+        core,
+        e1.halo,
+        e2.halo,
+        e1.eye,
+        e2.eye,
+      ]);
+      break;
+    }
+
+    case 'SCRIBE': {
+      // Переписчик: худой капюшон с летящим листом за спиной.
+      const shadowAura = scene.add.circle(0, 0, cfg.radius + 5, 0x2a2110, 0.38);
+      const sheet = scene.add
+        .rectangle(-9, 2, 16, 20, 0xd6c9a3, 0.85)
+        .setRotation(-0.28)
+        .setStrokeStyle(1, 0x8a7340, 0.8);
+
+      const hood = scene.add
+        .polygon(
+          -4,
+          0,
+          [
+            [0, -cfg.radius - 5],
+            [-cfg.radius - 4, -5],
+            [-cfg.radius + 1, 0],
+            [-cfg.radius - 4, 5],
+            [0, cfg.radius + 5],
+          ],
+          0x2a2110
+        )
+        .setOrigin(0)
+        .setStrokeStyle(1, cfg.strokeColor, 0.7);
+
+      bodyShape = scene.add
+        .circle(0, 0, cfg.radius, cfg.bodyColor)
+        .setStrokeStyle(2, cfg.strokeColor);
+
+      const e1 = createEye(scene, 5, -3, 1.6, cfg.eyeColor);
+      const e2 = createEye(scene, 5, 3, 1.6, cfg.eyeColor);
+      eyes.push(e1.eye, e2.eye);
+
+      container.add([
+        shadowAura,
+        sheet,
+        hood,
+        bodyShape,
+        e1.halo,
+        e2.halo,
+        e1.eye,
+        e2.eye,
+      ]);
+      break;
+    }
+
+    case 'SLAG': {
+      // Шлаковик: тяжёлый ком с трещинами и остывающими углями.
+      const shadowAura = scene.add.circle(0, 0, cfg.radius + 7, 0x2a1208, 0.42);
+
+      bodyShape = scene.add
+        .circle(0, 0, cfg.radius, cfg.bodyColor)
+        .setStrokeStyle(3, cfg.strokeColor);
+
+      const lumps = scene.add.graphics();
+      lumps.fillStyle(0x3b1d10, 0.85);
+      lumps.fillCircle(-8, -9, cfg.radius * 0.42);
+      lumps.fillCircle(9, 7, cfg.radius * 0.36);
+      lumps.fillCircle(-2, 12, cfg.radius * 0.3);
+
+      const cracks = scene.add.graphics();
+      cracks.lineStyle(2, 0xf97316, 0.8);
+      cracks.beginPath();
+      cracks.moveTo(-10, -6);
+      cracks.lineTo(-2, 0);
+      cracks.lineTo(-6, 8);
+      cracks.strokePath();
+      cracks.beginPath();
+      cracks.moveTo(-2, 0);
+      cracks.lineTo(9, -4);
+      cracks.strokePath();
+
+      const ember = scene.add
+        .circle(0, 0, 6, 0xfb923c, 0.5)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      glow = ember;
+
+      const e1 = createEye(scene, 8, -4, 2.2, cfg.eyeColor);
+      const e2 = createEye(scene, 8, 4, 2.2, cfg.eyeColor);
+      eyes.push(e1.eye, e2.eye);
+
+      container.add([
+        shadowAura,
+        bodyShape,
+        lumps,
+        cracks,
+        ember,
+        e1.halo,
+        e2.halo,
+        e1.eye,
+        e2.eye,
+      ]);
+      break;
+    }
+
+    case 'FROST_REAPER': {
+      // Стылый жнец: высокий капюшон и ледяная коса.
+      const shadowAura = scene.add.circle(0, 0, cfg.radius + 6, 0x082f49, 0.4);
+
+      const hood = scene.add
+        .polygon(
+          -6,
+          0,
+          [
+            [4, -cfg.radius - 8],
+            [-cfg.radius - 5, -cfg.radius * 0.5],
+            [-cfg.radius + 2, 0],
+            [-cfg.radius - 5, cfg.radius * 0.5],
+            [4, cfg.radius + 8],
+          ],
+          0x0c2f45
+        )
+        .setOrigin(0)
+        .setStrokeStyle(2, cfg.strokeColor, 0.85);
+
+      bodyShape = scene.add
+        .circle(0, 0, cfg.radius, cfg.bodyColor)
+        .setStrokeStyle(2, cfg.strokeColor);
+
+      // Коса: древко и ледяной полумесяц.
+      const shaft = scene.add
+        .rectangle(4, -cfg.radius - 2, 3, cfg.radius * 1.9, 0x64748b)
+        .setRotation(0.35);
+      const blade = scene.add.graphics();
+      blade.lineStyle(4, cfg.lightStrokeColor, 0.9);
+      blade.beginPath();
+      blade.arc(4, -cfg.radius - 2, cfg.radius * 0.9, Math.PI * 1.05, Math.PI * 1.75);
+      blade.strokePath();
+      glow = scene.add
+        .circle(4, -cfg.radius - 2, 6, cfg.lightStrokeColor, 0.5)
+        .setBlendMode(Phaser.BlendModes.ADD);
+
+      const e1 = createEye(scene, 6, -3, 1.8, cfg.eyeColor);
+      const e2 = createEye(scene, 6, 3, 1.8, cfg.eyeColor);
+      eyes.push(e1.eye, e2.eye);
+
+      container.add([
+        shadowAura,
+        hood,
+        shaft,
+        blade,
+        bodyShape,
+        glow,
+        e1.halo,
+        e2.halo,
+        e1.eye,
+        e2.eye,
+      ]);
+      break;
+    }
+
+    case 'LIGHT_EATER': {
+      // Светоед: тёмная сфера с пастью, вытягивающей свет.
+      const shadowAura = scene.add.circle(0, 0, cfg.radius + 8, 0x2e1065, 0.45);
+      const drainHalo = scene.add
+        .circle(0, 0, cfg.radius + 4, cfg.lightStrokeColor, 0.12)
+        .setBlendMode(Phaser.BlendModes.ADD);
+
+      bodyShape = scene.add
+        .circle(0, 0, cfg.radius, cfg.bodyColor)
+        .setStrokeStyle(2.5, cfg.strokeColor);
+
+      // Пасть: тёмный овал с зубами.
+      const maw = scene.add
+        .ellipse(7, 0, cfg.radius * 0.9, cfg.radius * 0.62, 0x05020c, 0.95)
+        .setStrokeStyle(1.5, cfg.lightStrokeColor, 0.7);
+      const teeth = scene.add.graphics();
+      teeth.fillStyle(0xe9d5ff, 0.9);
+      for (let i = 0; i < 4; i++) {
+        const ty = -cfg.radius * 0.22 + i * (cfg.radius * 0.15);
+        teeth.fillTriangle(7 + i * 2, ty, 11 + i * 2, ty + 2.4, 7 + i * 2, ty + 4.8);
+      }
+
+      const core = scene.add
+        .circle(-6, 0, 7, cfg.lightStrokeColor, 0.55)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      glow = core;
+
+      scene.tweens.add({
+        targets: [drainHalo, core],
+        scale: 1.25,
+        alpha: 0.2,
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+
+      const e1 = createEye(scene, 2, -6, 1.8, cfg.eyeColor);
+      eyes.push(e1.eye);
+
+      container.add([
+        shadowAura,
+        drainHalo,
+        bodyShape,
+        maw,
+        teeth,
+        core,
+        e1.halo,
+        e1.eye,
+      ]);
+      break;
+    }
+
     case 'STALKER':
     default: {
       // Сталкер: компактный призрак с дымным хвостом сзади.

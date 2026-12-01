@@ -28,6 +28,11 @@ const ENEMY_ROLES: Record<EnemyTypeKey, string> = {
   WATCHER: 'Стреляет из темноты',
   DROWNED: 'Идёт напролом сквозь воду',
   ASH_PRIEST: 'Бьёт пеплом издалека',
+  SHARD: 'Сыплет осколками издалека',
+  SCRIBE: 'Быстро снуёт между полками',
+  SLAG: 'Тяжёлый, медленный, живучий',
+  FROST_REAPER: 'Бьёт стылью с дистанции',
+  LIGHT_EATER: 'Подходит и взрывается тьмой',
   ELITE_STALKER: 'Быстрый и упрямый',
   ELITE_BRUTE: 'Костяная гора',
   ELITE_BOMBER: 'Взрыв по площади',
@@ -39,6 +44,11 @@ const BOSS_ROLES: Record<BossTypeKey, string> = {
   ROT_MOTHER: 'Зовёт свиту из трещин',
   DROWNED_KING: 'Топит свет широким веером',
   ASH_LORD: 'Поднимает пепельных жрецов',
+  GLASSBLOWER: 'Бьёт веером стеклянных осколков',
+  BLIND_READER: 'Зовёт переписчиков из книг',
+  HAMMERER: 'Гасит факел и бьёт рывком',
+  FROST_BELL: 'Накрывает широким звоном',
+  SHADE_WARDEN: 'Повторяет рывок стража',
 };
 
 export const BESTIARY_ENTRIES: BestiaryEntry[] = [

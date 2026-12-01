@@ -5,7 +5,7 @@ import { BESTIARY_ENTRIES, countDiscovered } from './bestiary';
 
 // ============================================================================
 // ДОСТИЖЕНИЯ
-// Пятнадцать постоянных целей. Проверка идёт по профилю целиком, поэтому
+// Восемнадцать постоянных целей. Проверка идёт по профилю целиком, поэтому
 // достижения можно досчитать и для старых сохранений. Награда — только
 // косметика: облики открываются по числу достижений (см. cosmetics.ts).
 // ============================================================================
@@ -17,8 +17,11 @@ export type AchievementId =
   | 'RUNS_25'
   | 'WINS_5'
   | 'WINS_15'
+  | 'WINS_30'
   | 'CLEAR_II'
   | 'CLEAR_III'
+  | 'CLEAR_X'
+  | 'ALL_LEVELS'
   | 'MASTERY_1'
   | 'MASTERY_2'
   | 'MASTERY_3'
@@ -91,6 +94,12 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     check: (profile) => profile.victories >= 15,
   },
   {
+    id: 'WINS_30',
+    name: 'ХРАНИТЕЛЬ ОГНЯ',
+    description: 'Победить 30 раз.',
+    check: (profile) => profile.victories >= 30,
+  },
+  {
     id: 'CLEAR_II',
     name: 'КОСТИ И ПЫЛЬ',
     description: 'Очистить «Костяные катакомбы».',
@@ -101,6 +110,18 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     name: 'МЁРТВЫЙ УЛЕЙ',
     description: 'Очистить «Мёртвый улей».',
     check: (profile) => (profile.levelStats[2]?.victories ?? 0) >= 1,
+  },
+  {
+    id: 'CLEAR_X',
+    name: 'СЕРДЦЕ КРИПТЫ',
+    description: 'Очистить «Сердце крипты».',
+    check: (profile) => (profile.levelStats[9]?.victories ?? 0) >= 1,
+  },
+  {
+    id: 'ALL_LEVELS',
+    name: 'ВСЯ ГЛУБИНА',
+    description: 'Победить в каждой локации хотя бы раз.',
+    check: (profile) => profile.levelStats.every((stats) => stats.victories >= 1),
   },
   {
     id: 'MASTERY_1',

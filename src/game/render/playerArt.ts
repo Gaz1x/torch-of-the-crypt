@@ -41,6 +41,8 @@ const FLAME_STYLES: Record<KnightModel, { outer: number; mid: number; core: numb
   FROST: { outer: 0x0ea5e9, mid: 0x7dd3fc, core: 0xe0f2fe },
   CRIMSON: { outer: 0xdc2626, mid: 0xf87171, core: 0xfee2e2 },
   FLAME: { outer: 0xfb923c, mid: 0xfde68a, core: 0xfff7ed },
+  CRYSTAL: { outer: 0x38bdf8, mid: 0xa5f3fc, core: 0xffffff },
+  SHADE: { outer: 0x8b5cf6, mid: 0xd8b4fe, core: 0xfaf5ff },
 };
 
 export interface PlayerVisual {
@@ -143,7 +145,7 @@ function makeTorch(scene: Phaser.Scene, style: { outer: number; mid: number; cor
 }
 
 // ============================================================================
-// ШЕСТЬ МОДЕЛЕЙ
+// ВОСЕМЬ МОДЕЛЕЙ
 // ============================================================================
 
 /** СТРАЖ: классический рыцарь в длинном плаще с посохом и факелом. */
@@ -625,6 +627,177 @@ function buildFlame(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
   };
 }
 
+/** КРИСТАЛЛ: гранёная броня и посох из растущих кристаллов. */
+function buildCrystal(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
+  const objects: Phaser.GameObjects.GameObject[] = [];
+
+  // Плащ собран из длинных кристаллических перьев.
+  const cloak = scene.add.graphics();
+  fillPolygon(
+    cloak,
+    [0, -9, -6, -14, -12, -11, -10, -6, -17, -3, -12, 0, -17, 3, -10, 6, -12, 11, -6, 14, 0, 9],
+    palette.cloakDark,
+    palette.metal,
+    0.5
+  );
+  fillPolygon(
+    cloak,
+    [0, -7, -6, -10, -9, -6, -8, 0, -9, 6, -6, 10, 0, 7],
+    palette.cloak,
+    palette.glow,
+    0.6
+  );
+  objects.push(cloak);
+
+  const leftArm = scene.add
+    .ellipse(0, -ARM_OFFSET_Y, 8, 10, palette.armor)
+    .setStrokeStyle(1.5, 0x082f49);
+  const rightArm = scene.add
+    .ellipse(0, ARM_OFFSET_Y, 8, 10, palette.armor)
+    .setStrokeStyle(1.5, 0x082f49);
+  objects.push(leftArm, rightArm);
+
+  // Плечи — острые кристаллы.
+  const shoulders = scene.add.graphics();
+  shoulders.fillStyle(palette.metal, 1);
+  shoulders.fillTriangle(-3, -9, -8, -20, 3, -12);
+  shoulders.fillTriangle(-3, 9, -8, 20, 3, 12);
+  shoulders.lineStyle(1, palette.glow, 0.9);
+  shoulders.strokeTriangle(-3, -9, -8, -20, 3, -12);
+  shoulders.strokeTriangle(-3, 9, -8, 20, 3, 12);
+  objects.push(shoulders);
+
+  // Кристальный посох: древко и большой гранёный камень.
+  const shaft = scene.add
+    .rectangle(11, -ARM_OFFSET_Y, 22, 3, 0x7dd3fc)
+    .setStrokeStyle(1, 0x0e7490);
+  const collar = scene.add.rectangle(19, -ARM_OFFSET_Y, 2, 7, palette.armor);
+  const glow = scene.add
+    .circle(25, -ARM_OFFSET_Y, 11, palette.glow, 0.4)
+    .setBlendMode(Phaser.BlendModes.ADD);
+  const gem = scene.add.graphics();
+  fillPolygon(
+    gem,
+    [25, -ARM_OFFSET_Y - 9, 31, -ARM_OFFSET_Y, 25, -ARM_OFFSET_Y + 9, 19, -ARM_OFFSET_Y],
+    palette.glow,
+    palette.armor
+  );
+  gem.lineStyle(1, 0xf0f9ff, 0.8);
+  gem.lineBetween(25, -ARM_OFFSET_Y - 9, 25, -ARM_OFFSET_Y + 9);
+  gem.lineBetween(19, -ARM_OFFSET_Y, 31, -ARM_OFFSET_Y);
+  const orbit = scene.add.graphics();
+  orbit.fillStyle(palette.glow, 0.65);
+  orbit.fillTriangle(9, -20, 12, -17, 7, -15);
+  orbit.fillTriangle(33, -14, 35, -9, 30, -10);
+  objects.push(shaft, collar, glow, gem, orbit);
+
+  const torch = makeTorch(scene, FLAME_STYLES.CRYSTAL);
+  objects.push(...torch.objects);
+
+  // Гранёное тело.
+  const body = scene.add.graphics();
+  fillPolygon(
+    body,
+    [9, 0, 6, -7, 0, -10, -7, -7, -9, 0, -7, 7, 0, 10, 6, 7],
+    palette.armor,
+    palette.metal
+  );
+  body.lineStyle(1, palette.metal, 0.6);
+  body.lineBetween(0, -10, 0, 0);
+  body.lineBetween(0, 0, 9, 0);
+  body.lineBetween(0, 0, -9, 0);
+  body.lineBetween(0, 0, 0, 10);
+  objects.push(body);
+
+  const visor = scene.add.graphics();
+  fillPolygon(visor, [3, -4, 9, 0, 3, 4, 1, 0], palette.glow, 0xf0f9ff);
+  objects.push(visor);
+
+  return {
+    objects,
+    torchFlameOuter: torch.outer,
+    torchFlameCore: torch.core,
+    flameTargets: torch.targets,
+    pulseTargets: [glow, orbit],
+  };
+}
+
+/** ТЕНЬ: отражение финального босса — рогатый шлем и тёмное пламя. */
+function buildShade(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
+  const objects: Phaser.GameObjects.GameObject[] = [];
+
+  const cloak = scene.add.graphics();
+  fillPolygon(
+    cloak,
+    [0, -10, -7, -15, -15, -12, -12, -6, -22, 0, -12, 6, -15, 12, -7, 15, 0, 10],
+    palette.cloakDark,
+    palette.metal,
+    0.7
+  );
+  fillPolygon(
+    cloak,
+    [0, -8, -6, -11, -11, -7, -9, 0, -11, 7, -6, 11, 0, 8],
+    palette.cloak,
+    palette.cloakTrim
+  );
+  objects.push(cloak);
+
+  const leftArm = scene.add
+    .ellipse(0, -ARM_OFFSET_Y, 8, 10, palette.armor)
+    .setStrokeStyle(1.5, palette.metal, 0.8);
+  const rightArm = scene.add
+    .ellipse(0, ARM_OFFSET_Y, 8, 10, palette.armor)
+    .setStrokeStyle(1.5, palette.metal, 0.8);
+  objects.push(leftArm, rightArm);
+
+  const shoulders = scene.add.graphics();
+  shoulders.fillStyle(palette.metal, 0.9);
+  shoulders.fillTriangle(-4, -9, -12, -16, 4, -12);
+  shoulders.fillTriangle(-4, 9, -12, 16, 4, 12);
+  shoulders.lineStyle(1, palette.glow, 0.7);
+  shoulders.strokeTriangle(-4, -9, -12, -16, 4, -12);
+  shoulders.strokeTriangle(-4, 9, -12, 16, 4, 12);
+  objects.push(shoulders);
+
+  // Посох с тёмным пламенем.
+  const shaft = scene.add
+    .rectangle(11, -ARM_OFFSET_Y, 22, 3, 0x3f3f46)
+    .setStrokeStyle(1, palette.metal);
+  const claw = scene.add.graphics();
+  fillPolygon(claw, [18, -ARM_OFFSET_Y, 24, -ARM_OFFSET_Y - 7, 27, -ARM_OFFSET_Y], palette.metal);
+  fillPolygon(claw, [18, -ARM_OFFSET_Y, 24, -ARM_OFFSET_Y + 7, 27, -ARM_OFFSET_Y], palette.metal);
+  const staffGlow = scene.add
+    .circle(27, -ARM_OFFSET_Y, 10, palette.glow, 0.35)
+    .setBlendMode(Phaser.BlendModes.ADD);
+  const staffFlame = scene.add.circle(27, -ARM_OFFSET_Y, 5, palette.glow, 0.9);
+  objects.push(shaft, claw, staffGlow, staffFlame);
+
+  const torch = makeTorch(scene, FLAME_STYLES.SHADE);
+  objects.push(...torch.objects);
+
+  // Рогатый шлем.
+  const helmet = scene.add.circle(0, 0, BODY_RADIUS, palette.armor).setStrokeStyle(2, palette.metal);
+  const rim = scene.add.circle(0, 0, BODY_RADIUS).setStrokeStyle(1, palette.glow, 0.5);
+  const horns = scene.add.graphics();
+  horns.fillStyle(palette.metal, 1);
+  horns.fillTriangle(-1, -9, -9, -20, 4, -12);
+  horns.fillTriangle(-1, 9, -9, 20, 4, 12);
+  horns.lineStyle(1, palette.glow, 0.7);
+  horns.strokeTriangle(-1, -9, -9, -20, 4, -12);
+  horns.strokeTriangle(-1, 9, -9, 20, 4, 12);
+  const visor = scene.add.rectangle(5, 0, 3, 8, 0x0a0514);
+  const visorGlow = scene.add.rectangle(6, 0, 1.5, 5, palette.glow);
+  objects.push(helmet, rim, horns, visor, visorGlow);
+
+  return {
+    objects,
+    torchFlameOuter: torch.outer,
+    torchFlameCore: torch.core,
+    flameTargets: [...torch.targets, staffFlame],
+    pulseTargets: [staffGlow],
+  };
+}
+
 function buildModel(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
   switch (palette.model) {
     case 'ASH':
@@ -637,6 +810,10 @@ function buildModel(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
       return buildCrimson(scene, palette);
     case 'FLAME':
       return buildFlame(scene, palette);
+    case 'CRYSTAL':
+      return buildCrystal(scene, palette);
+    case 'SHADE':
+      return buildShade(scene, palette);
     default:
       return buildSteward(scene, palette);
   }

@@ -59,6 +59,17 @@ export interface EnemyProjectileEntity {
   vy: number;
   life: number;
   damage: number;
+  /** Попадание замедляет игрока (стылый жнец). */
+  slow?: boolean;
+}
+
+/** Лужа шлаковика: пока живёт, замедляет игрока внутри радиуса. */
+export interface SlowPoolEntity {
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  graphic: Phaser.GameObjects.Ellipse;
 }
 
 export interface ManaOrbEntity {

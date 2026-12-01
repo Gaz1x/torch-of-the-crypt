@@ -1147,6 +1147,46 @@ function createGuardBookModal(
 
   const divider = createDivider(scene, 640, 136, 520, UI_COLORS.brass);
 
+  // Область карточек: заголовки вкладок остаются сверху, а содержимое
+  // прокручивается. В Phaser 4 геометрическая маска в WebGL не работает,
+  // поэтому карточки рисуются в RenderTexture — он честно обрезает край.
+  const BOOK_VIEW = { x: 180, y: 196, width: 920, height: 462 } as const;
+
+  // Контейнер с карточками сам не отображается: в RenderTexture попадает
+  // только активная вкладка.
+  const viewport = scene.add.container(0, 0).setVisible(false);
+
+  const viewTexture = scene.make
+    .renderTexture(
+      { x: BOOK_VIEW.x, y: BOOK_VIEW.y, width: BOOK_VIEW.width, height: BOOK_VIEW.height },
+      false
+    )
+    .setOrigin(0, 0);
+
+  // Тонкая полоса прокрутки справа от области карточек.
+  const scrollTrack = scene.add
+    .rectangle(
+      1106,
+      BOOK_VIEW.y + BOOK_VIEW.height / 2,
+      4,
+      BOOK_VIEW.height,
+      UI_COLORS.panelLine,
+      0.35
+    )
+    .setVisible(false);
+  const scrollThumb = scene.add
+    .rectangle(1106, BOOK_VIEW.y, 6, 40, UI_COLORS.brass, 0.85)
+    .setOrigin(0.5, 0)
+    .setVisible(false);
+
+  // Заголовки вкладок не прокручиваются вместе с карточками.
+  const headerLayers: Record<BookTab, Phaser.GameObjects.Container> = {
+    ACHIEVEMENTS: scene.add.container(0, 0),
+    BESTIARY: scene.add.container(0, 0),
+    MASTERY: scene.add.container(0, 0),
+    LOOK: scene.add.container(0, 0),
+  };
+
   // Арт врагов создаётся с бесконечными твинами. В книге они не нужны:
   // без остановки твины копились бы при каждом пересоздании лагеря.
   const freezeVisual = (object: Phaser.GameObjects.GameObject): void => {
@@ -1199,8 +1239,8 @@ function createGuardBookModal(
     color: '#7c8ba1',
   }).setOrigin(1, 0);
 
-  // Восемнадцать карточек — шесть рядов по три. Шаг сжат, чтобы последний
-  // ряд не упирался в нижнюю рамку книги.
+  // Двадцать четыре карточки — восемь рядов по три. Высота не влезает
+  // в книгу целиком, поэтому область карточек прокручивается.
   const achievementCards = ACHIEVEMENTS.map((definition, index) => {
     const column = index % 3;
     const row = Math.floor(index / 3);
@@ -1273,14 +1313,14 @@ function createGuardBookModal(
     color: '#7c8ba1',
   }).setOrigin(1, 0);
 
-  // Двадцать семь записей: шесть колонок по пять рядов. Карточки ниже и уже,
-  // чтобы весь бестиарий помещался в книгу без прокрутки.
+  // Двадцать семь записей: пять колонок по шесть рядов. Карточки вернулись
+  // к удобному размеру, лишнее уходит в прокрутку.
   const bestiaryCards = BESTIARY_ENTRIES.map((entry, index) => {
-    const column = index % 6;
-    const row = Math.floor(index / 6);
-    const card = scene.add.container(240 + column * 160, 198 + row * 90);
-    const cardPanel = createPanel(scene, -75, 0, 150, 84, 0x4b5d77, { alpha: 0.95 });
-    const artHolder = scene.add.container(0, 26);
+    const column = index % 5;
+    const row = Math.floor(index / 5);
+    const card = scene.add.container(280 + column * 180, 198 + row * 100);
+    const cardPanel = createPanel(scene, -85, 0, 170, 92, 0x4b5d77, { alpha: 0.95 });
+    const artHolder = scene.add.container(0, 28);
 
     const isBoss = entry.kind === 'boss';
     const radius = isBoss
@@ -1301,26 +1341,26 @@ function createGuardBookModal(
           0,
           0
         );
-    visual.container.setScale(Math.min(1.5, 22 / radius));
+    visual.container.setScale(Math.min(1.5, 24 / radius));
     freezeVisual(visual.container);
     // Полоски здоровья живут отдельно от контейнера и в книге не нужны.
     visual.hpBar?.destroy();
     visual.hpBarBack?.destroy();
     artHolder.add(visual.container);
 
-    const name = scene.add.text(0, 56, entry.name, {
+    const name = scene.add.text(0, 62, entry.name, {
       fontFamily: UI_FONT.body,
       fontSize: '9px',
       fontStyle: 'bold',
       color: '#7c8ba1',
       letterSpacing: 0.3,
     }).setOrigin(0.5);
-    const role = scene.add.text(0, 68, entry.role, {
+    const role = scene.add.text(0, 75, entry.role, {
       fontFamily: UI_FONT.body,
       fontSize: '7px',
       color: '#64748b',
     }).setOrigin(0.5);
-    const count = scene.add.text(66, 6, '', {
+    const count = scene.add.text(78, 6, '', {
       fontFamily: UI_FONT.mono,
       fontSize: '9px',
       fontStyle: 'bold',
@@ -1365,14 +1405,12 @@ function createGuardBookModal(
     }
   );
 
-  // Десять локаций: две колонки по пять строк. Внутри карточки — три тонкие
-  // строки ступеней, чтобы всё помещалось в книгу без прокрутки.
-  const MASTERY_CARD_WIDTH = 460;
-  const MASTERY_CARD_HEIGHT = 86;
+  // Десять локаций одной колонкой. Карточка шире, три строки ступеней
+  // читаются спокойно; десять строк уходят в прокрутку.
+  const MASTERY_CARD_WIDTH = 900;
+  const MASTERY_CARD_HEIGHT = 84;
   const masteryRows = LEVELS.map((level, index) => {
-    const column = index % 2;
-    const row = Math.floor(index / 2);
-    const card = scene.add.container(170 + column * 480, 198 + row * 92);
+    const card = scene.add.container(640, 198 + index * 90);
     const cardPanel = createPanel(
       scene,
       0,
@@ -1383,7 +1421,7 @@ function createGuardBookModal(
       { alpha: 0.95 }
     );
     const name = scene.add.text(
-      12,
+      -MASTERY_CARD_WIDTH / 2 + 14,
       7,
       `ЛОКАЦИЯ ${LEVEL_ROMAN[index] ?? index + 1} · ${level.name.toUpperCase()}`,
       {
@@ -1394,7 +1432,7 @@ function createGuardBookModal(
         letterSpacing: 1,
       }
     );
-    const wins = scene.add.text(MASTERY_CARD_WIDTH - 12, 9, '', {
+    const wins = scene.add.text(MASTERY_CARD_WIDTH / 2 - 14, 9, '', {
       fontFamily: UI_FONT.mono,
       fontSize: '9px',
       fontStyle: 'bold',
@@ -1405,24 +1443,24 @@ function createGuardBookModal(
     card.add([cardPanel, name, wins]);
 
     const steps = MASTERY_STEPS.map((step, stepIndex) => {
-      const y = 32 + stepIndex * 18;
+      const y = 28 + stepIndex * 18;
       const bg = scene.add
-        .rectangle(8, y - 2, MASTERY_CARD_WIDTH - 16, 17, 0x0f1626, 0.92)
+        .rectangle(-MASTERY_CARD_WIDTH / 2 + 8, y - 2, MASTERY_CARD_WIDTH - 16, 17, 0x0f1626, 0.92)
         .setOrigin(0, 0)
         .setStrokeStyle(1, UI_COLORS.panelLine, 0.6);
-      const stepTitle = scene.add.text(12, y, step.title, {
+      const stepTitle = scene.add.text(-MASTERY_CARD_WIDTH / 2 + 14, y, step.title, {
         fontFamily: UI_FONT.body,
         fontSize: '8px',
         fontStyle: 'bold',
         color: '#7c8ba1',
         letterSpacing: 1,
       });
-      const effect = scene.add.text(150, y, step.effect, {
+      const effect = scene.add.text(-MASTERY_CARD_WIDTH / 2 + 150, y, step.effect, {
         fontFamily: UI_FONT.body,
         fontSize: '7px',
         color: '#64748b',
       });
-      const progress = scene.add.text(MASTERY_CARD_WIDTH - 12, y, '', {
+      const progress = scene.add.text(MASTERY_CARD_WIDTH / 2 - 14, y, '', {
         fontFamily: UI_FONT.mono,
         fontSize: '8px',
         fontStyle: 'bold',
@@ -1494,10 +1532,10 @@ function createGuardBookModal(
   const paletteCards = PALETTES.map((palette, index) => {
     const column = index % 2;
     const row = Math.floor(index / 2);
-    const card = scene.add.container(705 + column * 242, 198 + row * 126);
-    const cardPanel = createPanel(scene, -115, 0, 230, 114, 0x4b5d77, { alpha: 0.95 });
+    const card = scene.add.container(705 + column * 242, 198 + row * 112);
+    const cardPanel = createPanel(scene, -115, 0, 230, 104, 0x4b5d77, { alpha: 0.95 });
     const hit = scene.add
-      .rectangle(0, 57, 222, 106, 0x000000, 0)
+      .rectangle(0, 52, 222, 96, 0x000000, 0)
       .setInteractive({ useHandCursor: true });
     const name = scene.add.text(-100, 12, palette.name, {
       fontFamily: UI_FONT.display,
@@ -1509,10 +1547,10 @@ function createGuardBookModal(
     const swatches = [palette.cloak, palette.armor, palette.metal, palette.glow].map(
       (color, swatchIndex) =>
         scene.add
-          .circle(-88 + swatchIndex * 26, 48, 9, color)
+          .circle(-88 + swatchIndex * 26, 44, 9, color)
           .setStrokeStyle(1.5, 0x0f172a)
     );
-    const requirement = scene.add.text(-100, 70, '', {
+    const requirement = scene.add.text(-100, 64, '', {
       fontFamily: UI_FONT.body,
       fontSize: '9px',
       fontStyle: 'bold',
@@ -1584,7 +1622,127 @@ function createGuardBookModal(
     LOOK: lookContent,
   };
 
+  // Высота содержимого каждой вкладки: низ последнего ряда минус верх окна.
+  const contentBottom = (rows: number, step: number, cardHeight: number): number =>
+    198 + (rows - 1) * step + cardHeight;
+  const contentHeights: Record<BookTab, number> = {
+    ACHIEVEMENTS: contentBottom(Math.ceil(ACHIEVEMENTS.length / 3), 78, 72) - BOOK_VIEW.y,
+    BESTIARY: contentBottom(Math.ceil(BESTIARY_ENTRIES.length / 5), 100, 92) - BOOK_VIEW.y,
+    MASTERY: contentBottom(LEVELS.length, 90, 84) - BOOK_VIEW.y,
+    LOOK:
+      Math.max(contentBottom(Math.ceil(PALETTES.length / 2), 112, 104), 588) - BOOK_VIEW.y,
+  };
+
+  let currentTab: BookTab = 'ACHIEVEMENTS';
+  let scrollY = 0;
+  let dragging = false;
+  let dragLastY = 0;
+
+  const maxScroll = (tab: BookTab): number =>
+    Math.max(0, contentHeights[tab] - BOOK_VIEW.height);
+
+  const updateScrollbar = (): void => {
+    const max = maxScroll(currentTab);
+    const scrollable = max > 0;
+    scrollTrack.setVisible(scrollable);
+    scrollThumb.setVisible(scrollable);
+    if (!scrollable) return;
+
+    const height = contentHeights[currentTab];
+    const thumbHeight = Math.max(28, (BOOK_VIEW.height * BOOK_VIEW.height) / height);
+    const travel = BOOK_VIEW.height - thumbHeight;
+    const thumbY = BOOK_VIEW.y + (scrollY / max) * travel;
+    scrollThumb.setDisplaySize(6, thumbHeight).setPosition(1106, thumbY);
+  };
+
+  const applyScroll = (): void => {
+    updateScrollbar();
+
+    // «ОБЛИК» показываем напрямую: его карточки должны ловить клики.
+    if (currentTab === 'LOOK') {
+      viewTexture.setVisible(false);
+      return;
+    }
+
+    viewTexture.setVisible(true);
+    viewTexture.clear();
+    // Смещаем содержимое в координаты окна: RenderTexture не даст
+    // карточкам вылезти за пределы области книги.
+    viewTexture.draw(contentByTab[currentTab], -BOOK_VIEW.x, -BOOK_VIEW.y - scrollY);
+    viewTexture.render();
+  };
+
+  const scrollBy = (delta: number): void => {
+    const max = maxScroll(currentTab);
+    if (max <= 0) return;
+    scrollY = Phaser.Math.Clamp(scrollY + delta, 0, max);
+    applyScroll();
+  };
+
+  // Невидимая зона перетаскивания под карточками: колесо и палец листают
+  // содержимое, а карточки облика остаются кликабельными поверх неё.
+  const dragCatcher = scene.add
+    .rectangle(
+      BOOK_VIEW.x + BOOK_VIEW.width / 2,
+      BOOK_VIEW.y + BOOK_VIEW.height / 2,
+      BOOK_VIEW.width,
+      BOOK_VIEW.height,
+      0x000000,
+      0
+    )
+    .setInteractive();
+  dragCatcher.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+    dragging = true;
+    dragLastY = pointer.y;
+  });
+
+  const setScrollInputEnabled = (enabled: boolean): void => {
+    if (enabled) dragCatcher.setInteractive();
+    else dragCatcher.disableInteractive();
+  };
+
+  const isInsideBookView = (x: number, y: number): boolean =>
+    x >= BOOK_VIEW.x &&
+    x <= BOOK_VIEW.x + BOOK_VIEW.width &&
+    y >= BOOK_VIEW.y &&
+    y <= BOOK_VIEW.y + BOOK_VIEW.height;
+
+  const onWheel = (
+    pointer: Phaser.Input.Pointer,
+    _objects: Phaser.GameObjects.GameObject[],
+    _deltaX: number,
+    deltaY: number
+  ): void => {
+    if (!modal.visible || !isInsideBookView(pointer.x, pointer.y)) return;
+    scrollBy(deltaY * 0.6);
+  };
+
+  const onPointerMove = (pointer: Phaser.Input.Pointer): void => {
+    if (!dragging) return;
+    if (!pointer.isDown) {
+      dragging = false;
+      return;
+    }
+    scrollBy(dragLastY - pointer.y);
+    dragLastY = pointer.y;
+  };
+
+  const onPointerUp = (): void => {
+    dragging = false;
+  };
+
+  scene.input.on('wheel', onWheel);
+  scene.input.on('pointermove', onPointerMove);
+  scene.input.on('pointerup', onPointerUp);
+  screen.once('destroy', () => {
+    scene.input.off('wheel', onWheel);
+    scene.input.off('pointermove', onPointerMove);
+    scene.input.off('pointerup', onPointerUp);
+  });
+
   function setTab(tab: BookTab): void {
+    currentTab = tab;
+    scrollY = 0;
     for (const button of tabButtons) {
       const active = button.id === tab;
       button.bg.setFillStyle(active ? UI_COLORS.ember : 0x0f1626, active ? 0.96 : 0.92);
@@ -1601,19 +1759,38 @@ function createGuardBookModal(
     ][]) {
       content.setVisible(id === tab);
     }
+    for (const [id, layer] of Object.entries(headerLayers) as [
+      BookTab,
+      Phaser.GameObjects.Container,
+    ][]) {
+      layer.setVisible(id === tab);
+    }
+
+    // «ОБЛИК» рисуется напрямую поверх книги, остальные вкладки — в RenderTexture.
+    if (tab === 'LOOK') {
+      modal.addAt(lookContent, modal.getIndex(dragCatcher) + 1);
+    } else {
+      viewport.add(lookContent);
+    }
 
     // Скрытые карточки обликов не должны ловить клики за пределами книги.
     setPaletteInputEnabled(tab === 'LOOK');
+    applyScroll();
   }
 
-  achievementsContent.add([achievementsHeader, achievementsHint]);
-  bestiaryContent.add([bestiaryHeader, bestiaryHint]);
-  masteryContent.add(masteryHeader);
+  headerLayers.ACHIEVEMENTS.add([achievementsHeader, achievementsHint]);
+  headerLayers.BESTIARY.add([bestiaryHeader, bestiaryHint]);
+  headerLayers.MASTERY.add(masteryHeader);
   lookContent.add([previewPanel, previewTitle, previewHolder, previewName, previewHint]);
+
+  // Карточки активной вкладки лежат в скрытом контейнере и попадают
+  // на экран только через RenderTexture.
+  viewport.add([achievementsContent, bestiaryContent, masteryContent, lookContent]);
 
   // До первого открытия книга скрыта, но её карточки обликов интерактивны.
   // Сразу выбираем вкладку, чтобы они не перехватывали клики по лагерю.
   setTab('ACHIEVEMENTS');
+  setScrollInputEnabled(false);
 
   // Кнопка закрытия переехала в шапку: нижний ряд карточек достижений
   // занимает всю ширину книги и раньше упирался в неё.
@@ -1629,10 +1806,12 @@ function createGuardBookModal(
     subtitle,
     divider,
     ...tabButtons.map((button) => button.container),
-    achievementsContent,
-    bestiaryContent,
-    masteryContent,
-    lookContent,
+    ...Object.values(headerLayers),
+    dragCatcher,
+    viewTexture,
+    viewport,
+    scrollTrack,
+    scrollThumb,
     closeButton.container,
   ]);
   screen.add(modal);
@@ -1643,6 +1822,7 @@ function createGuardBookModal(
     refreshMastery();
     refreshLook();
     setTab('ACHIEVEMENTS');
+    setScrollInputEnabled(true);
     // Книга создаётся раньше кнопок лагеря: поднимаем её поверх всей сцены.
     screen.bringToTop(modal);
     modal.setVisible(true);
@@ -1656,9 +1836,10 @@ function createGuardBookModal(
   };
 
   function close(): void {
-    // Карточки обликов лежат глубже контейнера книги и остаются
-    // интерактивными, даже когда книга скрыта.
+    // Карточки обликов и зона прокрутки лежат глубже контейнера книги
+    // и остаются интерактивными, даже когда книга скрыта.
     setPaletteInputEnabled(false);
+    setScrollInputEnabled(false);
     scene.tweens.add({
       targets: modal,
       alpha: 0,
@@ -1781,7 +1962,7 @@ export function drawStartScreen(
 
   // ------------------------------------------------------- КНОПКИ СПРАВА
   const menuX = 1000;
-  const menuTitle = scene.add.text(menuX, 168, 'ЛАГЕРЬ СТРАЖА', {
+  const menuTitle = scene.add.text(menuX, 152, 'ЛАГЕРЬ СТРАЖА', {
     fontFamily: UI_FONT.body,
     fontSize: '11px',
     fontStyle: 'bold',
@@ -1789,7 +1970,7 @@ export function drawStartScreen(
     letterSpacing: 4,
   }).setOrigin(0.5);
 
-  const startButton = createButton(scene, menuX, 256, 320, 64, 'СПУСТИТЬСЯ', {
+  const startButton = createButton(scene, menuX, 240, 320, 64, 'СПУСТИТЬСЯ', {
     variant: 'primary',
     accent: UI_COLORS.ember,
     accentHex: '#fff7ed',
@@ -1801,7 +1982,7 @@ export function drawStartScreen(
   // по краям, между ними подпись выбранной локации.
   let selectedLevel = Phaser.Math.Clamp(levelSelect.index, 0, Math.max(0, levelSelect.levels.length - 1));
 
-  const levelStrip = scene.add.container(menuX, 196);
+  const levelStrip = scene.add.container(menuX, 180);
   const levelStripBg = scene.add
     .rectangle(0, 0, 320, 30, 0x0f1626, 0.96)
     .setStrokeStyle(2, UI_COLORS.brass, 0.95);
@@ -1857,13 +2038,13 @@ export function drawStartScreen(
 
   renderLevel();
 
-  const upgradesButton = createButton(scene, menuX, 327, 320, 50, 'УЛУЧШЕНИЯ', {
+  const upgradesButton = createButton(scene, menuX, 311, 320, 50, 'УЛУЧШЕНИЯ', {
     variant: 'secondary',
     onClick: () => upgradesModal.open(),
     fontSize: 14,
   });
 
-  const settingsButton = createButton(scene, menuX, 390, 320, 50, 'НАСТРОЙКИ', {
+  const settingsButton = createButton(scene, menuX, 374, 320, 50, 'НАСТРОЙКИ', {
     variant: 'ghost',
     accent: UI_COLORS.brass,
     accentHex: '#f0c674',
@@ -1873,7 +2054,7 @@ export function drawStartScreen(
 
   const book = createGuardBookModal(scene, screen, profileController);
 
-  const helpButton = createButton(scene, menuX - 110, 453, 100, 50, 'ПАМЯТКА', {
+  const helpButton = createButton(scene, menuX - 110, 437, 100, 50, 'ПАМЯТКА', {
     variant: 'ghost',
     accent: UI_COLORS.brass,
     accentHex: '#f0c674',
@@ -1881,7 +2062,7 @@ export function drawStartScreen(
     fontSize: 10,
   });
 
-  const bookButton = createButton(scene, menuX, 453, 100, 50, 'КНИГА', {
+  const bookButton = createButton(scene, menuX, 437, 100, 50, 'КНИГА', {
     variant: 'ghost',
     accent: UI_COLORS.brass,
     accentHex: '#f0c674',
@@ -1889,7 +2070,7 @@ export function drawStartScreen(
     fontSize: 10,
   });
 
-  const trialsButton = createButton(scene, menuX + 110, 453, 100, 50, 'ИСПЫТАНИЯ', {
+  const trialsButton = createButton(scene, menuX + 110, 437, 100, 50, 'ИСПЫТАНИЯ', {
     variant: 'ghost',
     accent: UI_COLORS.brass,
     accentHex: '#f0c674',
@@ -1915,11 +2096,11 @@ export function drawStartScreen(
   const dailyLevelName = LEVELS[dailyRun.levelIndex]?.name ?? '';
   const dailyTrialNames = dailyRun.trials.map((key) => TRIALS[key].name).join(' · ');
 
-  const dailyPanel = createPanel(scene, 840, 16, 320, 96, UI_COLORS.mana, {
+  const dailyPanel = createPanel(scene, 840, 40, 320, 96, UI_COLORS.mana, {
     alpha: 0.96,
   });
 
-  const dailyHeader = scene.add.text(856, 34, `СПУСК ДНЯ · ${formatDailyKey(dailyKey)}`, {
+  const dailyHeader = scene.add.text(856, 58, `СПУСК ДНЯ · ${formatDailyKey(dailyKey)}`, {
     fontFamily: UI_FONT.body,
     fontSize: '9px',
     fontStyle: 'bold',
@@ -1927,7 +2108,7 @@ export function drawStartScreen(
     letterSpacing: 1,
   }).setOrigin(0, 0.5);
 
-  const dailyReward = scene.add.text(1144, 34, `ЭХО ×${DAILY_ECHO_BONUS.toFixed(1)}`, {
+  const dailyReward = scene.add.text(1144, 58, `ЭХО ×${DAILY_ECHO_BONUS.toFixed(1)}`, {
     fontFamily: UI_FONT.mono,
     fontSize: '10px',
     fontStyle: 'bold',
@@ -1936,7 +2117,7 @@ export function drawStartScreen(
 
   const dailyLocation = scene.add.text(
     856,
-    50,
+    74,
     `ЛОКАЦИЯ ${dailyRoman} · ${dailyLevelName.toUpperCase()}`,
     {
       fontFamily: UI_FONT.body,
@@ -1948,7 +2129,7 @@ export function drawStartScreen(
   ).setOrigin(0, 0.5);
 
   // Испытаний всегда два, поэтому строка умещается без переноса.
-  const dailyTrials = scene.add.text(856, 66, `ИСПЫТАНИЯ · ${dailyTrialNames}`, {
+  const dailyTrials = scene.add.text(856, 90, `ИСПЫТАНИЯ · ${dailyTrialNames}`, {
     fontFamily: UI_FONT.body,
     fontSize: '7px',
     color: '#c3cedd',
@@ -1957,7 +2138,7 @@ export function drawStartScreen(
 
   const dailyStatus = scene.add.text(
     856,
-    86,
+    110,
     dailyUsed
       ? dailyProfile.daily.bestRank
         ? `ЛУЧШИЙ РЕЗУЛЬТАТ ${dailyProfile.daily.bestRank} · ${formatNumber(dailyProfile.daily.bestScore)}`
@@ -1972,7 +2153,7 @@ export function drawStartScreen(
     }
   ).setOrigin(0, 0.5);
 
-  const dailyButton = createButton(scene, 1096, 86, 96, 20, dailyUsed ? 'ЗАВТРА' : 'НАЧАТЬ', {
+  const dailyButton = createButton(scene, 1096, 110, 96, 20, dailyUsed ? 'ЗАВТРА' : 'НАЧАТЬ', {
     variant: dailyUsed ? 'ghost' : 'primary',
     accent: UI_COLORS.mana,
     accentHex: '#e0f2fe',

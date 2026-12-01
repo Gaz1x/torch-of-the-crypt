@@ -4,7 +4,15 @@
 // только внешний вид рыцаря в крипте и в «Книге стража».
 // ============================================================================
 
-export type KnightModel = 'STEWARD' | 'ASH' | 'BRASS' | 'FROST' | 'CRIMSON' | 'FLAME';
+export type KnightModel =
+  | 'STEWARD'
+  | 'ASH'
+  | 'BRASS'
+  | 'FROST'
+  | 'CRIMSON'
+  | 'FLAME'
+  | 'CRYSTAL'
+  | 'SHADE';
 
 export interface KnightPalette {
   id: string;
@@ -98,6 +106,30 @@ export const PALETTES: KnightPalette[] = [
     armor: 0xf59e0b,
     metal: 0xfde68a,
     glow: 0xffedd5,
+  },
+  {
+    id: 'CRYSTAL',
+    name: 'КРИСТАЛЛ',
+    model: 'CRYSTAL',
+    threshold: 18,
+    cloakDark: 0x0b2a3a,
+    cloak: 0x155e75,
+    cloakTrim: 0x082f49,
+    armor: 0xe0f2fe,
+    metal: 0x7dd3fc,
+    glow: 0xa5f3fc,
+  },
+  {
+    id: 'SHADE',
+    name: 'ТЕНЬ',
+    model: 'SHADE',
+    threshold: 21,
+    cloakDark: 0x140b1f,
+    cloak: 0x2e1065,
+    cloakTrim: 0x0a0514,
+    armor: 0x3b1d63,
+    metal: 0x8b5cf6,
+    glow: 0xe9d5ff,
   },
 ];
 

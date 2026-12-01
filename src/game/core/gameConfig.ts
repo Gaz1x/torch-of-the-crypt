@@ -49,6 +49,20 @@ export interface EnemyConfig {
   explosionRadius?: number;
   /** Длительность фитиля перед взрывом (только для EXPLODER). */
   explosionWindup?: number;
+  /** Залп веером (только для RANGED): сколько снарядов. */
+  volleyCount?: number;
+  /** Полный угол веера залпа в радианах (только для RANGED). */
+  volleySpread?: number;
+  /** Телепорт к игроку раз в N секунд (только для CHASER). */
+  blinkInterval?: number;
+  /** На сколько пикселей прыгает телепорт. */
+  blinkDistance?: number;
+  /** Оставляет замедляющую лужу при смерти. */
+  deathPool?: boolean;
+  /** Попадание снаряда замедляет игрока. */
+  slowOnHit?: boolean;
+  /** Взрыв сужает свет на N секунд. */
+  lightDrainDuration?: number;
 }
 
 export const GAME_CONFIG = {
@@ -91,6 +105,17 @@ export const GAME_CONFIG = {
     PICKUP_RADIUS: 26,
     MAGNET_SPEED: 360,
     LIFETIME: 12,
+  },
+  HAZARDS: {
+    /** Множитель скорости игрока, пока он замедлен. */
+    SLOW_FACTOR: 0.6,
+    /** Сколько секунд держится замедление от попадания стылого жнеца. */
+    SLOW_DURATION: 1.5,
+    /** Лужа шлаковика: радиус и время жизни. */
+    SLAG_POOL_RADIUS: 70,
+    SLAG_POOL_LIFETIME: 4,
+    /** Доля обычного радиуса света при взрыве светоеда. */
+    LIGHT_DRAIN_FACTOR: 0.55,
   },
   ENEMIES: {
     SWARMER: {
@@ -252,6 +277,8 @@ export const GAME_CONFIG = {
       attackRange: 400,
       attackCooldown: 2.1,
       projectileSpeed: 340,
+      volleyCount: 3,
+      volleySpread: 0.28,
     },
     SCRIBE: {
       name: 'Переписчик',
@@ -266,6 +293,8 @@ export const GAME_CONFIG = {
       eyeColor: 0xfef3c7,
       scoreValue: 6,
       manaDrop: 24,
+      blinkInterval: 3.5,
+      blinkDistance: 140,
     },
     SLAG: {
       name: 'Шлаковик',
@@ -280,6 +309,7 @@ export const GAME_CONFIG = {
       eyeColor: 0xfdba74,
       scoreValue: 12,
       manaDrop: 55,
+      deathPool: true,
     },
     FROST_REAPER: {
       name: 'Стылый жнец',
@@ -297,6 +327,7 @@ export const GAME_CONFIG = {
       attackRange: 420,
       attackCooldown: 2.4,
       projectileSpeed: 300,
+      slowOnHit: true,
     },
     LIGHT_EATER: {
       name: 'Светоед',
@@ -313,6 +344,7 @@ export const GAME_CONFIG = {
       manaDrop: 60,
       explosionRadius: 170,
       explosionWindup: 0.75,
+      lightDrainDuration: 3,
     },
 
     // --- Элитные версии: тот же силуэт, другие статы и палитра ---

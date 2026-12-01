@@ -30,6 +30,7 @@ import type {
   EnemyProjectileEntity,
   ManaOrbEntity,
   ProjectileEntity,
+  SlowPoolEntity,
 } from './core/entities';
 import { drawCryptEnvironment, type WorldCrack } from './render/world';
 import { createPlayer, applyPlayerPalette, type PlayerVisual } from './render/playerArt';
@@ -158,6 +159,12 @@ export class GameScene extends Phaser.Scene {
   private projectiles: ProjectileEntity[] = [];
   private enemyProjectiles: EnemyProjectileEntity[] = [];
   private manaOrbs: ManaOrbEntity[] = [];
+  /** Лужи шлаковиков: замедляют, пока не растворятся. */
+  private slowPools: SlowPoolEntity[] = [];
+  /** Пока > 0, игрок движется медленнее (лужа или ледяной снаряд жнеца). */
+  private playerSlowTimer = 0;
+  /** Пока > 0, свет сужен взрывом светоеда. */
+  private lightShrinkTimer = 0;
   private cracks: WorldCrack[] = [];
 
   // Волны
@@ -470,6 +477,7 @@ export class GameScene extends Phaser.Scene {
     this.checkPhaseChange();
     this.updateInvulnerability(time, dt);
     this.updateTorchDrain(dt);
+    this.updateHazardTimers(dt);
 
     const manaRegen = this.boons.has('QUIET_FLAME')
       ? BOON_EFFECTS.QUIET_FLAME_REGEN_MULTIPLIER
@@ -592,6 +600,57 @@ export class GameScene extends Phaser.Scene {
 
     this.torchDrainTimer = Math.max(0, this.torchDrainTimer - dt);
     this.applyCurrentPhase();
+  }
+
+  /** Замедление игрока, лужи шлаковиков и сужение света от светоеда. */
+  private updateHazardTimers(dt: number): void {
+    if (this.playerSlowTimer > 0) {
+      this.playerSlowTimer = Math.max(0, this.playerSlowTimer - dt);
+    }
+
+    if (this.lightShrinkTimer > 0) {
+      this.lightShrinkTimer = Math.max(0, this.lightShrinkTimer - dt);
+      if (this.lightShrinkTimer === 0) {
+        this.applyCurrentPhase();
+      }
+    }
+
+    const { SLOW_DURATION } = GAME_CONFIG.HAZARDS;
+    for (let i = this.slowPools.length - 1; i >= 0; i--) {
+      const pool = this.slowPools[i];
+      pool.timer -= dt;
+
+      if (pool.timer <= 0) {
+        pool.graphic.destroy();
+        this.slowPools.splice(i, 1);
+        continue;
+      }
+
+      pool.graphic.setAlpha(Math.min(0.55, pool.timer * 0.22));
+      const inside =
+        Phaser.Math.Distance.Between(pool.x, pool.y, this.playerX, this.playerY) <
+        pool.radius + GAME_CONFIG.PLAYER.RADIUS;
+      if (inside) {
+        // Пока игрок стоит в луже, замедление постоянно обновляется.
+        this.playerSlowTimer = Math.max(this.playerSlowTimer, SLOW_DURATION * 0.4);
+      }
+    }
+  }
+
+  private createSlowPool(x: number, y: number): void {
+    const { SLAG_POOL_RADIUS, SLAG_POOL_LIFETIME } = GAME_CONFIG.HAZARDS;
+    const graphic = this.add
+      .ellipse(x, y, SLAG_POOL_RADIUS * 2, SLAG_POOL_RADIUS * 1.4, 0x9a3412, 0.55)
+      .setStrokeStyle(2, 0xfb923c, 0.6)
+      .setDepth(4);
+
+    this.slowPools.push({
+      x,
+      y,
+      radius: SLAG_POOL_RADIUS,
+      timer: SLAG_POOL_LIFETIME,
+      graphic,
+    });
   }
 
   // ============================================================================
@@ -761,7 +820,13 @@ export class GameScene extends Phaser.Scene {
     const boonSpeed = this.boons.has('LIGHT_STEP')
       ? BOON_EFFECTS.LIGHT_STEP_SPEED_MULTIPLIER
       : 1;
-    const speed = GAME_CONFIG.PLAYER.SPEED * PHASES[this.currentPhase].playerSpeedFactor * boonSpeed;
+    // Лужа шлаковика и ледяной снаряд жнеца замедляют рыцаря.
+    const hazardSlow = this.playerSlowTimer > 0 ? GAME_CONFIG.HAZARDS.SLOW_FACTOR : 1;
+    const speed =
+      GAME_CONFIG.PLAYER.SPEED *
+      PHASES[this.currentPhase].playerSpeedFactor *
+      boonSpeed *
+      hazardSlow;
 
     this.playerX = Phaser.Math.Clamp(this.playerX + vx * speed * dt, PADDING, WIDTH - PADDING);
     this.playerY = Phaser.Math.Clamp(this.playerY + vy * speed * dt, PADDING, HEIGHT - PADDING);
@@ -1265,7 +1330,7 @@ export class GameScene extends Phaser.Scene {
       maxHp: cfg.hp,
       inLight: false,
       attackTimer: cfg.attackCooldown ?? 0,
-      specialTimer: 0,
+      specialTimer: cfg.blinkInterval ?? 0,
       contactCooldown: 0,
       state: 'CHASE',
       stateTimer: 0,
@@ -1329,7 +1394,7 @@ export class GameScene extends Phaser.Scene {
       let removed = false;
 
       if (e.behavior === 'CHASER') {
-        removed = this.updateChaserEnemy(e, dt, angle, i, time);
+        removed = this.updateChaserEnemy(e, dt, dist, angle, i, time);
       } else if (e.behavior === 'RANGED') {
         removed = this.updateRangedEnemy(e, dt, dist, angle);
       } else if (e.behavior === 'EXPLODER') {
@@ -1432,16 +1497,33 @@ export class GameScene extends Phaser.Scene {
   private updateChaserEnemy(
     e: EnemyEntity,
     dt: number,
+    dist: number,
     angle: number,
     index: number,
     time: number
   ): boolean {
-    const speedMultiplier = e.inLight ? e.config.lightSlowFactor : 1;
-    const speed = e.config.speed * speedMultiplier;
+    const cfg = e.config;
+    const speedMultiplier = e.inLight ? cfg.lightSlowFactor : 1;
+    const speed = cfg.speed * speedMultiplier;
     const wobble = e.type === 'SWARMER' ? Math.sin(time * 0.012 + index) * 0.35 : 0;
 
     e.x += Math.cos(angle + wobble) * speed * dt;
     e.y += Math.sin(angle + wobble) * speed * dt;
+
+    // Переписчик раз в несколько секунд прыгает ближе к игроку.
+    if (cfg.blinkInterval) {
+      e.specialTimer -= dt;
+      if (e.specialTimer <= 0) {
+        e.specialTimer = cfg.blinkInterval;
+        const step = Math.min(cfg.blinkDistance ?? 140, Math.max(0, dist - 90));
+        if (step > 0) {
+          e.x += Math.cos(angle) * step;
+          e.y += Math.sin(angle) * step;
+          createHitSpark(this, e.x, e.y);
+        }
+      }
+    }
+
     this.clampEnemyPosition(e);
     e.container.setPosition(e.x, e.y);
     e.container.setRotation(angle);
@@ -1477,7 +1559,12 @@ export class GameScene extends Phaser.Scene {
     e.attackTimer -= dt * (e.inLight ? 0.7 : 1);
 
     if (e.attackTimer <= 0 && dist < range * 1.15) {
-      this.fireEnemyProjectile(e, angle);
+      const count = cfg.volleyCount ?? 1;
+      const spread = cfg.volleySpread ?? 0;
+      for (let i = 0; i < count; i++) {
+        const offset = count > 1 ? -spread / 2 + (spread * i) / (count - 1) : 0;
+        this.fireEnemyProjectile(e, angle + offset);
+      }
       e.attackTimer = cfg.attackCooldown ?? 2.2;
     }
 
@@ -1520,6 +1607,11 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(220, 0.012);
         if (dist < radius) {
           this.damagePlayer(1);
+        }
+        // Светоед на несколько секунд съедает часть света вокруг игрока.
+        if (cfg.lightDrainDuration) {
+          this.lightShrinkTimer = cfg.lightDrainDuration;
+          this.applyCurrentPhase();
         }
         return true;
       }
@@ -1595,6 +1687,12 @@ export class GameScene extends Phaser.Scene {
         e.chargeAngle = angle;
         e.attackTimer = (cfg.chargeCooldown ?? 6) * (e.hasEnraged ? 0.8 : 1);
         e.container.setScale(1.12);
+
+        // Тень стража уходит за спину игрока и бьёт навстречу.
+        if (cfg.blinkBeforeCharge) {
+          this.blinkBehindPlayer(e, angle);
+          e.chargeAngle = angle + Math.PI;
+        }
       }
     } else if (e.state === 'WINDUP') {
       e.stateTimer -= dt;
@@ -1615,6 +1713,17 @@ export class GameScene extends Phaser.Scene {
       e.stateTimer -= dt;
 
       if (e.stateTimer <= 0) {
+        // Молотобоец заканчивает рывок ударом по полу: волна во все стороны.
+        if (cfg.slamCount) {
+          for (let i = 0; i < cfg.slamCount; i++) {
+            this.fireEnemyProjectile(
+              e,
+              (Math.PI * 2 * i) / cfg.slamCount,
+              cfg.slamSpeed ?? 210
+            );
+          }
+          this.cameras.main.shake(180, 0.008);
+        }
         e.state = 'RECOVER';
         e.stateTimer = 0.8;
         e.container.setScale(1);
@@ -1657,8 +1766,17 @@ export class GameScene extends Phaser.Scene {
     const spread = cfg.shotSpread ?? 0.5;
     const shotSpeed = cfg.shotSpeed ?? 250;
     for (let i = 0; i < count; i++) {
-      const offset = count > 1 ? -spread / 2 + (spread * i) / (count - 1) : 0;
+      const offset = cfg.ringShot
+        ? (Math.PI * 2 * i) / count
+        : count > 1
+          ? -spread / 2 + (spread * i) / (count - 1)
+          : 0;
       this.fireEnemyProjectile(e, angle + offset, shotSpeed);
+    }
+
+    // Стеклодув не стоит на месте: после залпа уходит в новую точку зала.
+    if (cfg.teleports) {
+      this.teleportBossAroundPlayer(e);
     }
 
     e.attackTimer = (cfg.shotCooldown ?? 2.6) * (e.hasEnraged ? 0.7 : 1);
@@ -1671,6 +1789,27 @@ export class GameScene extends Phaser.Scene {
         ease: 'Quad.easeOut',
       });
     }
+  }
+
+  /** Ставит босса в случайную точку на расстоянии от игрока. */
+  private teleportBossAroundPlayer(e: EnemyEntity): void {
+    const angle = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    const distance = 320;
+    e.x = this.playerX + Math.cos(angle) * distance;
+    e.y = this.playerY + Math.sin(angle) * distance;
+    this.clampEnemyPosition(e);
+    e.container.setPosition(e.x, e.y);
+    createHitSpark(this, e.x, e.y);
+  }
+
+  /** Ставит босса за спиной игрока, чтобы рывок прошёл сквозь него. */
+  private blinkBehindPlayer(e: EnemyEntity, angle: number): void {
+    const distance = 240;
+    e.x = this.playerX + Math.cos(angle) * distance;
+    e.y = this.playerY + Math.sin(angle) * distance;
+    this.clampEnemyPosition(e);
+    e.container.setPosition(e.x, e.y);
+    createHitSpark(this, e.x, e.y);
   }
 
   /** SUMMONER: держит дистанцию и по таймеру зовёт свиту. */
@@ -1718,6 +1857,17 @@ export class GameScene extends Phaser.Scene {
     const summonType = cfg.summonType ?? 'SWARMER';
     for (let i = 0; i < (cfg.summonCount ?? 2); i++) {
       this.spawnEnemy(summonType);
+    }
+
+    // Чтец прикрывает призыв кольцом страниц-снарядов.
+    if (cfg.summonVolley) {
+      for (let i = 0; i < cfg.summonVolley; i++) {
+        this.fireEnemyProjectile(
+          e,
+          (Math.PI * 2 * i) / cfg.summonVolley,
+          cfg.shotSpeed ?? 220
+        );
+      }
     }
   }
 
@@ -1775,6 +1925,7 @@ export class GameScene extends Phaser.Scene {
       vy: Math.sin(angle) * speed,
       life: 4,
       damage: 1,
+      slow: e.config.slowOnHit === true,
     });
   }
 
@@ -1794,6 +1945,12 @@ export class GameScene extends Phaser.Scene {
 
       if (hitPlayer) {
         this.damagePlayer(p.damage);
+        if (p.slow) {
+          this.playerSlowTimer = Math.max(
+            this.playerSlowTimer,
+            GAME_CONFIG.HAZARDS.SLOW_DURATION
+          );
+        }
         p.container.destroy();
         this.enemyProjectiles.splice(i, 1);
         continue;
@@ -1808,6 +1965,11 @@ export class GameScene extends Phaser.Scene {
 
   private killEnemy(e: EnemyEntity, index: number, rewards: boolean): void {
     createDeathEffect(this, e.x, e.y, e.config.strokeColor);
+
+    // Шлаковик оставляет после себя замедляющую лужу.
+    if (rewards && e.config.deathPool) {
+      this.createSlowPool(e.x, e.y);
+    }
 
     if (rewards) {
       this.spawnManaOrb(e.x, e.y, e.config.manaDrop);
@@ -1954,6 +2116,11 @@ export class GameScene extends Phaser.Scene {
     this.guaranteedQueue = [];
     this.bossAddsTimer = 0;
     this.torchDrainTimer = 0;
+
+    this.slowPools.forEach((pool) => pool.graphic.destroy());
+    this.slowPools = [];
+    this.playerSlowTimer = 0;
+    this.lightShrinkTimer = 0;
 
     if (this.hud) {
       hideBossBar(this.hud);
@@ -2382,9 +2549,14 @@ export class GameScene extends Phaser.Scene {
     baseRadius *= this.lightMultiplier * clearSight;
 
     const drainRadius = this.getActiveDrainRadius();
-    const radius = this.torchDrainTimer > 0 && drainRadius !== null
+    let radius = this.torchDrainTimer > 0 && drainRadius !== null
       ? Math.min(baseRadius, drainRadius)
       : baseRadius;
+
+    // Взрыв светоеда на несколько секунд сужает свет вокруг игрока.
+    if (this.lightShrinkTimer > 0) {
+      radius *= GAME_CONFIG.HAZARDS.LIGHT_DRAIN_FACTOR;
+    }
 
     const ringColor = PHASES[this.currentPhase].ringColor;
     this.lightRingSoft.setStrokeStyle(7, ringColor, 1);

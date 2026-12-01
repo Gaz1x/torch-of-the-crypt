@@ -5,7 +5,7 @@ import { BESTIARY_ENTRIES, countDiscovered } from './bestiary';
 
 // ============================================================================
 // ДОСТИЖЕНИЯ
-// Восемнадцать постоянных целей. Проверка идёт по профилю целиком, поэтому
+// Двадцать четыре постоянные цели. Проверка идёт по профилю целиком, поэтому
 // достижения можно досчитать и для старых сохранений. Награда — только
 // косметика: облики открываются по числу достижений (см. cosmetics.ts).
 // ============================================================================
@@ -15,11 +15,16 @@ export type AchievementId =
   | 'FIRST_WIN'
   | 'RUNS_10'
   | 'RUNS_25'
+  | 'RUNS_50'
   | 'WINS_5'
   | 'WINS_15'
   | 'WINS_30'
   | 'CLEAR_II'
   | 'CLEAR_III'
+  | 'CLEAR_VI'
+  | 'CLEAR_VII'
+  | 'CLEAR_VIII'
+  | 'CLEAR_IX'
   | 'CLEAR_X'
   | 'ALL_LEVELS'
   | 'MASTERY_1'
@@ -27,6 +32,7 @@ export type AchievementId =
   | 'MASTERY_3'
   | 'RANK_SS'
   | 'RANK_SSS_PLUS'
+  | 'BESTIARY_20'
   | 'BESTIARY_ALL'
   | 'ALL_UPGRADES';
 
@@ -82,6 +88,12 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     check: (profile) => profile.runs >= 25,
   },
   {
+    id: 'RUNS_50',
+    name: 'ПОСТОЯННЫЙ ГОСТЬ',
+    description: 'Завершить 50 спусков.',
+    check: (profile) => profile.runs >= 50,
+  },
+  {
     id: 'WINS_5',
     name: 'ПЯТЬ РАССВЕТОВ',
     description: 'Победить 5 раз.',
@@ -110,6 +122,30 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     name: 'МЁРТВЫЙ УЛЕЙ',
     description: 'Очистить «Мёртвый улей».',
     check: (profile) => (profile.levelStats[2]?.victories ?? 0) >= 1,
+  },
+  {
+    id: 'CLEAR_VI',
+    name: 'СТЕКЛО И ЭХО',
+    description: 'Очистить «Стеклянные шахты».',
+    check: (profile) => (profile.levelStats[5]?.victories ?? 0) >= 1,
+  },
+  {
+    id: 'CLEAR_VII',
+    name: 'ПЫЛЬНЫЕ СТРАНИЦЫ',
+    description: 'Очистить «Забытую библиотеку».',
+    check: (profile) => (profile.levelStats[6]?.victories ?? 0) >= 1,
+  },
+  {
+    id: 'CLEAR_VIII',
+    name: 'ХОЛОДНЫЙ ГОРН',
+    description: 'Очистить «Кузни без огня».',
+    check: (profile) => (profile.levelStats[7]?.victories ?? 0) >= 1,
+  },
+  {
+    id: 'CLEAR_IX',
+    name: 'ИНЕЙ НА КЛИНКЕ',
+    description: 'Очистить «Мёрзлые глубины».',
+    check: (profile) => (profile.levelStats[8]?.victories ?? 0) >= 1,
   },
   {
     id: 'CLEAR_X',
@@ -152,6 +188,12 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     name: 'ПОСЛЕДНИЙ ФАКЕЛ',
     description: 'Получить ранг SSS+.',
     check: (profile) => rankAtLeast(profile.bestRank, 'SSS+'),
+  },
+  {
+    id: 'BESTIARY_20',
+    name: 'ПЕРЕПИСЬ ТЕНЕЙ',
+    description: 'Открыть 20 записей бестиария.',
+    check: (profile) => countDiscovered(profile.bestiary) >= 20,
   },
   {
     id: 'BESTIARY_ALL',

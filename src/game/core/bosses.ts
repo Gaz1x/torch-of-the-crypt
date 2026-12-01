@@ -51,6 +51,10 @@ export interface BossConfig extends EnemyConfig {
   shotSpread?: number;
   /** Скорость снарядов босса. */
   shotSpeed?: number;
+  /** SHOOTER: после залпа телепортироваться на новую позицию. */
+  teleports?: boolean;
+  /** SHOOTER: залп по кругу на 360°, а не веером. */
+  ringShot?: boolean;
 
   // --- SUMMONER: призыв свиты ---
   /** Пауза между призывами. */
@@ -61,6 +65,16 @@ export interface BossConfig extends EnemyConfig {
   summonType?: EnemyTypeKey;
   /** Подпись над боссом в момент призыва: у каждого своя. */
   summonText?: string;
+  /** SUMMONER: сколько снарядов выпустить кольцом вместе с призывом. */
+  summonVolley?: number;
+
+  // --- CHARGER: добивающие приёмы ---
+  /** CHARGER: радиальная волна в конце рывка. */
+  slamCount?: number;
+  /** CHARGER: скорость снарядов волны. */
+  slamSpeed?: number;
+  /** CHARGER: телепорт за спину игрока перед рывком. */
+  blinkBeforeCharge?: boolean;
 }
 
 export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
@@ -188,6 +202,7 @@ export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
     shotCount: 6,
     shotSpread: 0.8,
     shotSpeed: 265,
+    teleports: true,
     enrageThreshold: 0.5,
   },
   BLIND_READER: {
@@ -209,6 +224,8 @@ export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
     summonCount: 2,
     summonType: 'SCRIBE',
     summonText: 'СТРАНИЦЫ ШЕПЧУТ',
+    summonVolley: 4,
+    shotSpeed: 220,
     enrageThreshold: 0.55,
   },
   HAMMERER: {
@@ -232,6 +249,8 @@ export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
     drainDuration: 2.5,
     drainCooldown: 8,
     chargeCooldown: 5,
+    slamCount: 8,
+    slamSpeed: 210,
     enrageThreshold: 0.5,
   },
   FROST_BELL: {
@@ -253,6 +272,7 @@ export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
     shotCount: 8,
     shotSpread: 1.4,
     shotSpeed: 225,
+    ringShot: true,
     enrageThreshold: 0.45,
   },
   SHADE_WARDEN: {
@@ -276,6 +296,7 @@ export const BOSS_CONFIG: Record<BossTypeKey, BossConfig> = {
     drainDuration: 3.5,
     drainCooldown: 7,
     chargeCooldown: 4.5,
+    blinkBeforeCharge: true,
     enrageThreshold: 0.5,
   },
 };

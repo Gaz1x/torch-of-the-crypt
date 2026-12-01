@@ -4,6 +4,16 @@ import {
   type KnightModel,
   type KnightPalette,
 } from '../core/cosmetics';
+import {
+  OUTLINE,
+  fillPolygon,
+  plate,
+  rivet,
+  seam,
+  shade,
+  shrinkPoints,
+  toPoints,
+} from './artKit';
 
 // ============================================================================
 // ОТРИСОВКА РЫЦАРЯ
@@ -27,9 +37,6 @@ const STAFF_GEM_X = 22;
 const FLAME_X = 22;
 const FLAME_OUTER_RADIUS = 8;
 const FLAME_CORE_RADIUS = 4;
-
-/** Общий тёмный контур: держит силуэт на светлом фоне. */
-const OUTLINE = 0x0b0f17;
 
 /** Цвета пламени факела: у каждого облика своё пламя. */
 const FLAME_STYLES: Record<KnightModel, { outer: number; mid: number; core: number }> = {
@@ -77,103 +84,6 @@ interface TorchBuild {
 interface WeaponBuild {
   objects: Phaser.GameObjects.GameObject[];
   targets: Phaser.GameObjects.GameObject[];
-}
-
-function toPoints(coords: number[]): Phaser.Math.Vector2[] {
-  const result: Phaser.Math.Vector2[] = [];
-  for (let i = 0; i < coords.length; i += 2) {
-    result.push(new Phaser.Math.Vector2(coords[i], coords[i + 1]));
-  }
-  return result;
-}
-
-/** Рисует замкнутый многоугольник в локальных координатах фигуры. */
-function fillPolygon(
-  graphics: Phaser.GameObjects.Graphics,
-  coords: number[],
-  fill: number,
-  stroke?: number,
-  strokeAlpha = 1
-): void {
-  const points = toPoints(coords);
-  graphics.fillStyle(fill, 1);
-  graphics.fillPoints(points, true);
-  if (stroke !== undefined) {
-    graphics.lineStyle(1, stroke, strokeAlpha);
-    graphics.strokePoints(points, true);
-  }
-}
-
-/** Осветлить (amount > 0) или затемнить (amount < 0) цвет для деталей. */
-function shade(color: number, amount: number): number {
-  const c = Phaser.Display.Color.IntegerToColor(color);
-  return Phaser.Display.Color.GetColor(
-    Phaser.Math.Clamp(c.red + amount, 0, 255),
-    Phaser.Math.Clamp(c.green + amount, 0, 255),
-    Phaser.Math.Clamp(c.blue + amount, 0, 255)
-  );
-}
-
-/** Уменьшает многоугольник к центру: внутренняя грань для фаски. */
-function shrinkPoints(points: Phaser.Math.Vector2[], factor: number): Phaser.Math.Vector2[] {
-  let cx = 0;
-  let cy = 0;
-  for (const point of points) {
-    cx += point.x;
-    cy += point.y;
-  }
-  cx /= points.length;
-  cy /= points.length;
-
-  return points.map(
-    (point) => new Phaser.Math.Vector2(cx + (point.x - cx) * factor, cy + (point.y - cy) * factor)
-  );
-}
-
-/** Пластина брони: заливка, светлая внутренняя грань и тёмный контур. */
-function plate(
-  graphics: Phaser.GameObjects.Graphics,
-  coords: number[],
-  fill: number,
-  edge = OUTLINE,
-  bevel = 30
-): void {
-  const points = toPoints(coords);
-  graphics.fillStyle(fill, 1);
-  graphics.fillPoints(points, true);
-  graphics.fillStyle(shade(fill, bevel), 0.3);
-  graphics.fillPoints(shrinkPoints(points, 0.64), true);
-  graphics.lineStyle(1.1, edge, 0.95);
-  graphics.strokePoints(points, true);
-}
-
-/** Заклёпка: тёмный ободок и светлая шляпка. */
-function rivet(
-  graphics: Phaser.GameObjects.Graphics,
-  x: number,
-  y: number,
-  color: number,
-  radius = 1.1
-): void {
-  graphics.fillStyle(shade(color, -60), 0.85);
-  graphics.fillCircle(x, y, radius + 0.6);
-  graphics.fillStyle(color, 1);
-  graphics.fillCircle(x - 0.25, y - 0.25, radius);
-}
-
-/** Тонкий шов, складка или царапина. */
-function seam(
-  graphics: Phaser.GameObjects.Graphics,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  color: number,
-  alpha = 0.45,
-  width = 1
-): void {
-  graphics.lineStyle(width, color, alpha);
-  graphics.lineBetween(x1, y1, x2, y2);
 }
 
 /** Обычный посох с камнем: стражи, пепел и латунь. */

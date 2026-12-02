@@ -353,7 +353,7 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
     leftX,
     -46,
     '4 HP · выстрел 15 маны · перезарядка 0,42 с\n' +
-      'Мана восстанавливается на 4 в секунду\n' +
+      'Мана восстанавливается на 6 в секунду\n' +
       'После урона — 1 с неуязвимости\n' +
       'Касание врага бьёт не чаще раза в 1,2 с'
   );
@@ -681,7 +681,7 @@ function createUpgradesModal(
   }).setOrigin(1, 0.5);
 
   const iconByKey: Record<UpgradeKey, 'banner' | 'crystal' | 'flame' | 'bolt' | 'star'> = {
-    VITALITY: 'banner',
+    MANA_REGEN: 'flame',
     MANA_RESERVE: 'crystal',
     BRIGHT_TORCH: 'flame',
     SWIFT_HAND: 'bolt',

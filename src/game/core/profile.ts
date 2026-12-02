@@ -346,13 +346,18 @@ function sanitizeRank(value: unknown): RankLetter | null {
 
 function sanitizeUpgrades(raw: unknown, unlockedLevels: number): UpgradeLevels {
   const data = typeof raw === 'object' && raw !== null
-    ? (raw as Partial<Record<UpgradeKey, unknown>>)
+    ? (raw as Partial<Record<UpgradeKey | 'VITALITY', unknown>>)
     : {};
 
   const result: UpgradeLevels = { ...DEFAULT_UPGRADES };
   for (const key of Object.keys(DEFAULT_UPGRADES) as UpgradeKey[]) {
-    const level = toSafeInt(data[key]);
-    result[key] = Math.min(getUpgradeMaxLevel(key, unlockedLevels), level);
+    // Старое улучшение «Крепкая стража» (+HP) заменено на «Поток эфира»:
+    // купленные уровни переносятся, чтобы прогресс не пропал.
+    const rawLevel =
+      key === 'MANA_REGEN'
+        ? Math.max(toSafeInt(data.MANA_REGEN), toSafeInt(data.VITALITY))
+        : toSafeInt(data[key]);
+    result[key] = Math.min(getUpgradeMaxLevel(key, unlockedLevels), rawLevel);
   }
   return result;
 }

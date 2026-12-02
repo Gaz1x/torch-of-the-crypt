@@ -146,6 +146,8 @@ export class GameScene extends Phaser.Scene {
   private lightMultiplier = 1;
   /** Множитель перезарядки из улучшения «Быстрая рука». */
   private cooldownMultiplier = 1;
+  /** Множитель восстановления маны из улучшения «Поток эфира». */
+  private manaRegenMultiplier = 1;
   /** Поправки включённых испытаний: свет, фазы, волны и итоговые очки. */
   private trialEffects: TrialEffects = getTrialEffects(new Set());
   /** Защита от повторной записи одного и того же забега. */
@@ -431,11 +433,11 @@ export class GameScene extends Phaser.Scene {
     this.trialEffects = trials;
 
     // «Стеклянный страж» отменяет любые бонусы здоровья.
-    this.maxHp =
-      trials.maxHpOverride ?? GAME_CONFIG.PLAYER.MAX_HP + bonuses.maxHpBonus + mastery.hpBonus;
+    this.maxHp = trials.maxHpOverride ?? GAME_CONFIG.PLAYER.MAX_HP + mastery.hpBonus;
     this.startMana = GAME_CONFIG.COMBAT.START_MANA + bonuses.startManaBonus;
     this.lightMultiplier = bonuses.lightMultiplier * trials.lightMultiplier;
     this.cooldownMultiplier = bonuses.cooldownMultiplier;
+    this.manaRegenMultiplier = bonuses.manaRegenMultiplier;
   }
 
   /** Дары не могут поднять максимум выше «Стеклянного стража». */
@@ -500,9 +502,9 @@ export class GameScene extends Phaser.Scene {
     this.updateTorchDrain(dt);
     this.updateHazardTimers(dt);
 
-    const manaRegen = this.boons.has('QUIET_FLAME')
-      ? BOON_EFFECTS.QUIET_FLAME_REGEN_MULTIPLIER
-      : 1;
+    const manaRegen =
+      this.manaRegenMultiplier *
+      (this.boons.has('QUIET_FLAME') ? BOON_EFFECTS.QUIET_FLAME_REGEN_MULTIPLIER : 1);
     this.mana = Math.min(
       GAME_CONFIG.COMBAT.MAX_MANA,
       this.mana + GAME_CONFIG.COMBAT.PASSIVE_MANA_REGEN * manaRegen * dt
@@ -1346,8 +1348,8 @@ export class GameScene extends Phaser.Scene {
 
     // Часть даров срабатывает сразу: здоровье, лечение и пересчёт света.
     if (key === 'VITALITY') {
-      this.raiseMaxHp(1);
-      this.hp = Math.min(this.maxHp, this.hp + 1);
+      this.raiseMaxHp(BOON_EFFECTS.VITALITY_HP);
+      this.hp = Math.min(this.maxHp, this.hp + BOON_EFFECTS.VITALITY_HP);
     } else if (key === 'CRYPT_HEART') {
       this.raiseMaxHp(BOON_EFFECTS.CRYPT_HEART_HP);
       this.hp = this.maxHp;
@@ -1374,7 +1376,7 @@ export class GameScene extends Phaser.Scene {
 
     this.boons.add(boon.key);
     if (boon.key === 'VITALITY') {
-      this.raiseMaxHp(1);
+      this.raiseMaxHp(BOON_EFFECTS.VITALITY_HP);
     } else if (boon.key === 'CRYPT_HEART') {
       this.raiseMaxHp(BOON_EFFECTS.CRYPT_HEART_HP);
     }

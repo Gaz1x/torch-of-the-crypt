@@ -96,7 +96,7 @@ export const GAME_CONFIG = {
     START_MANA: 60,
     MAX_MANA: 100,
     SHOT_MANA_COST: 15,
-    PASSIVE_MANA_REGEN: 4,
+    PASSIVE_MANA_REGEN: 6,
     /** Пауза между касаниями одного врага, чтобы он не бил каждый кадр. */
     MELEE_CONTACT_COOLDOWN: 1.2,
   },

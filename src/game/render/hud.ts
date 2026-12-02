@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_CONFIG } from '../core/gameConfig';
 import type { PhaseKey } from '../core/phases';
-import { UPGRADES } from '../core/upgrades';
+import { BOON_EFFECTS } from '../core/boons';
+import { MASTERY_VALUES } from '../core/mastery';
 import {
   createButton,
   createIcon,
@@ -106,8 +107,12 @@ const HP_BAR = {
   width: 260,
   height: 24,
   gap: 4,
-  /** Запасной максимум: базовые HP плюс все уровни «Крепкой стражи». */
-  count: GAME_CONFIG.PLAYER.MAX_HP + UPGRADES.VITALITY.maxLevel,
+  /** Запасной максимум: база, мастерство и дары, которые поднимают HP. */
+  count:
+    GAME_CONFIG.PLAYER.MAX_HP +
+    MASTERY_VALUES.HP_BONUS +
+    BOON_EFFECTS.VITALITY_HP +
+    BOON_EFFECTS.CRYPT_HEART_HP,
 };
 
 const MANA_BAR = {

@@ -102,6 +102,31 @@ export function rivet(
   graphics.fillCircle(x - 0.25, y - 0.25, radius);
 }
 
+/**
+ * Мягкий блик внутри силуэта: кладётся сразу за телом, чтобы детали читались
+ * на объёме, а не на плоской заливке. Работает и для круга, и для полигона.
+ */
+export function addVolume(
+  container: Phaser.GameObjects.Container,
+  bodyShape: Phaser.GameObjects.Shape,
+  color: number,
+  alpha = 0.32
+): void {
+  const index = container.list.indexOf(bodyShape);
+  if (index < 0) return;
+
+  const width = bodyShape.width;
+  const height = bodyShape.height;
+  const highlight = container.scene.add.circle(
+    -width * 0.14,
+    -height * 0.16,
+    Math.min(width, height) * 0.26,
+    color,
+    alpha
+  );
+  container.addAt(highlight, index + 1);
+}
+
 /** Тонкий шов, складка или царапина. */
 export function seam(
   graphics: Phaser.GameObjects.Graphics,

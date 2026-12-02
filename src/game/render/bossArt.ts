@@ -1,10 +1,22 @@
 import Phaser from 'phaser';
 import type { BossConfig, BossTypeKey } from '../core/bosses';
 import type { EnemyVisual } from './enemyArt';
+import {
+  OUTLINE,
+  addVolume,
+  fillPolygon,
+  mirrorCoords,
+  plate,
+  rivet,
+  seam,
+  shade,
+} from './artKit';
 
 // ============================================================================
 // ОТРИСОВКА БОССОВ
-// Босс крупнее обычных врагов, поэтому у него отдельный силуэт и огненное ядро.
+// Босс крупнее обычных врагов, поэтому у него отдельный силуэт, слои брони и
+// своё ядро. Как и у врагов, детали берут цвет из strokeColor: на тёмном полу
+// силуэт держат акценты, а не заливки.
 // ============================================================================
 
 export function createBossVisual(
@@ -14,61 +26,95 @@ export function createBossVisual(
   x: number,
   y: number
 ): EnemyVisual {
+  const visual = buildBossVisual(scene, key, cfg, x, y);
+  // Мягкий блик внутри тела: детали брони читаются на объёме.
+  addVolume(visual.container, visual.bodyShape, shade(cfg.bodyColor, 52), 0.2);
+  return visual;
+}
+
+function buildBossVisual(
+  scene: Phaser.Scene,
+  key: BossTypeKey,
+  cfg: BossConfig,
+  x: number,
+  y: number
+): EnemyVisual {
   // Босс остаётся видимым даже вне круга света: иначе его атаки читаются хуже.
   const container = scene.add.container(x, y).setDepth(21);
   const eyes: Phaser.GameObjects.Arc[] = [];
+  let bodyShape: Phaser.GameObjects.Shape;
   let glow: Phaser.GameObjects.Arc | undefined;
 
-  // Пока босс один, но switch оставляет место для следующего.
+  const r = cfg.radius;
+  const body = cfg.bodyColor;
+  const accent = cfg.strokeColor;
+  const light = cfg.lightStrokeColor;
+
+  const flesh = shade(body, 40);
+  const fleshDark = shade(body, 16);
+  const armor = shade(accent, -8);
+  const armorDark = shade(accent, -36);
+  const robe = shade(accent, -58);
+  const bone = shade(light, -22);
+
   switch (key) {
     case 'PALE_WARDEN': {
-      // Бледный Часовой: высокий силуэт в капюшоне с ледяным фонарём.
-      const aura = scene.add.circle(0, 0, cfg.radius + 18, 0x0b1420, 0.4);
+      // Бледный Часовой: высокий капюшон, ледяные пластины и фонарь.
+      const aura = scene.add.circle(0, 0, r + 18, 0x0b1420, 0.36);
       const frostHalo = scene.add
-        .circle(0, 0, cfg.radius + 30, cfg.lightStrokeColor, 0.1)
+        .circle(0, 0, r + 30, light, 0.1)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const cowl = scene.add.polygon(
-        -10,
-        0,
-        [
-          [6, -cfg.radius - 14],
-          [-cfg.radius - 6, -cfg.radius * 0.55],
-          [-cfg.radius + 2, 0],
-          [-cfg.radius - 6, cfg.radius * 0.55],
-          [6, cfg.radius + 14],
-        ],
-        0x0f2438
-      ).setOrigin(0).setStrokeStyle(2, cfg.strokeColor, 0.9);
+      // Капюшон и ледяные наплечники.
+      fillPolygon(
+        back,
+        [6, -r - 14, -r - 6, -r * 0.55, -r + 2, 0, -r - 6, r * 0.55, 6, r + 14],
+        robe,
+        accent,
+        0.9
+      );
+      plate(back, [-2, -r + 4, 18, -r - 10, 26, -r + 6, 6, -r + 12], armorDark);
+      plate(back, mirrorCoords([-2, -r + 4, 18, -r - 10, 26, -r + 6, 6, -r + 12]), armorDark);
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
-      const bodyHighlight = scene.add.circle(-8, -9, cfg.radius * 0.7, 0x1e3a5f, 0.35);
+      bodyShape = scene.add.circle(0, 0, r, flesh).setStrokeStyle(4, accent);
 
-      // Плечевые пластины.
-      const plateTop = scene.add.polygon(4, -cfg.radius + 10, [0, 0, 26, -14, 12, 8], 0x1e3a5f)
-        .setOrigin(0);
-      const plateBottom = scene.add.polygon(4, cfg.radius - 10, [0, 0, 26, 14, 12, -8], 0x1e3a5f)
-        .setOrigin(0);
+      const front = scene.add.graphics();
+
+      // Ряса, пояс и морозные швы.
+      seam(front, -2, -r * 0.7, -8, r * 0.7, light, 0.35);
+      seam(front, 4, -r * 0.6, -1, r * 0.6, accent, 0.5);
+      for (let i = 0; i < 3; i += 1) {
+        seam(front, -r * 0.5, r * 0.15 + i * 7, r * 0.25, r * 0.05 + i * 7, light, 0.25);
+      }
+      rivet(front, -2, r * 0.5, armor, 2);
 
       // Ледяной фонарь вместо глаз.
+      seam(front, r * 0.35, -r * 0.65, r * 0.55, -r * 0.25, armor, 0.8, 1.4);
+      fillPolygon(
+        front,
+        [r * 0.4, -r * 0.3, r * 0.7, -r * 0.4, r * 0.72, r * 0.4, r * 0.4, r * 0.3],
+        armorDark,
+        OUTLINE
+      );
+
       const lanternGlow = scene.add
-        .circle(18, 0, 26, cfg.eyeColor, 0.18)
+        .circle(r * 0.55, 0, r * 0.62, cfg.eyeColor, 0.18)
         .setBlendMode(Phaser.BlendModes.ADD);
-      const lantern = scene.add.circle(18, 0, 12, cfg.eyeColor, 0.85);
-      const lanternCore = scene.add.circle(18, 0, 6, 0xf0f9ff, 1);
-      glow = scene.add.circle(18, 0, 18, cfg.eyeColor, 0.25);
+      const lantern = scene.add.circle(r * 0.55, 0, r * 0.28, cfg.eyeColor, 0.9);
+      const lanternCore = scene.add.circle(r * 0.55, 0, r * 0.14, 0xf0f9ff, 1);
+      glow = scene.add.circle(r * 0.55, 0, r * 0.4, cfg.eyeColor, 0.25);
 
       // Ледяные осколки вокруг тела.
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 6; i += 1) {
         const angle = (Math.PI * 2 * i) / 6;
         const shard = scene.add
           .polygon(
-            Math.cos(angle) * (cfg.radius + 10),
-            Math.sin(angle) * (cfg.radius + 10),
-            [0, -7, 5, 0, 0, 7, -5, 0],
-            cfg.lightStrokeColor,
-            0.55
+            Math.cos(angle) * (r + 12),
+            Math.sin(angle) * (r + 12),
+            [0, -9, 6, 0, 0, 9, -6, 0],
+            light,
+            0.6
           )
           .setOrigin(0);
         container.add(shard);
@@ -85,11 +131,9 @@ export function createBossVisual(
       container.add([
         frostHalo,
         aura,
-        cowl,
-        plateTop,
-        plateBottom,
+        back,
         bodyShape,
-        bodyHighlight,
+        front,
         lanternGlow,
         glow,
         lantern,
@@ -110,56 +154,95 @@ export function createBossVisual(
     }
 
     case 'ROT_MOTHER': {
-      // Мать Роя: вздутое тело, россыпь глаз и поднимающиеся споры.
-      const aura = scene.add.circle(0, 0, cfg.radius + 20, 0x0a1a0f, 0.42);
+      // Мать Роя: вздутая туша, выводок и россыпь глаз.
+      const aura = scene.add.circle(0, 0, r + 20, 0x0a1a0f, 0.38);
       const sporeHalo = scene.add
-        .circle(0, 0, cfg.radius + 34, cfg.eyeColor, 0.1)
+        .circle(0, 0, r + 34, cfg.eyeColor, 0.1)
         .setBlendMode(Phaser.BlendModes.ADD);
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [
+            r * 0.95,
+            -r * 0.25,
+            r * 0.5,
+            -r * 0.9,
+            -r * 0.25,
+            -r,
+            -r * 0.85,
+            -r * 0.6,
+            -r,
+            0.1,
+            -r * 0.6,
+            r * 0.8,
+            r * 0.2,
+            r,
+            r * 0.85,
+            r * 0.4,
+          ],
+          flesh
+        )
+        .setOrigin(0)
+        .setStrokeStyle(4, accent);
 
-      // Неровная «плоть»: несколько полупрозрачных кругов поверх тела.
-      const lumps = scene.add.graphics();
-      lumps.fillStyle(0x14301a, 0.7);
-      lumps.fillCircle(-10, -12, cfg.radius * 0.42);
-      lumps.fillCircle(12, 10, cfg.radius * 0.36);
-      lumps.fillCircle(-4, 14, cfg.radius * 0.3);
+      const front = scene.add.graphics();
 
-      // Россыпь глаз.
-      const extraEyes: Phaser.GameObjects.Arc[] = [];
-      for (let i = 0; i < 7; i++) {
-        const angle = (Math.PI * 2 * i) / 7 + 0.3;
-        const distance = cfg.radius * 0.5;
-        const eye = scene.add
-          .circle(
-            Math.cos(angle) * distance,
-            Math.sin(angle) * distance,
-            i % 2 === 0 ? 4 : 3,
-            cfg.eyeColor,
-            0.9
-          );
-        eyes.push(eye);
-        extraEyes.push(eye);
+      // Неровная «плоть» и прожилки.
+      front.fillStyle(fleshDark, 0.85);
+      front.fillCircle(-r * 0.3, -r * 0.35, r * 0.38);
+      front.fillCircle(r * 0.35, r * 0.3, r * 0.3);
+      front.lineStyle(2, armorDark, 0.7);
+      front.beginPath();
+      front.moveTo(-r * 0.6, -r * 0.2);
+      front.lineTo(-r * 0.1, 0);
+      front.lineTo(r * 0.5, -r * 0.3);
+      front.strokePath();
+      front.beginPath();
+      front.moveTo(-r * 0.3, r * 0.6);
+      front.lineTo(0, r * 0.1);
+      front.strokePath();
+
+      // Выводок в брюхе.
+      for (const [ex, ey] of [
+        [r * 0.25, r * 0.1],
+        [-r * 0.05, r * 0.45],
+        [r * 0.5, r * 0.45],
+      ]) {
+        front.fillStyle(shade(light, -45), 0.95);
+        front.fillEllipse(ex, ey, r * 0.28, r * 0.2);
+        front.fillStyle(0x0a1a0f, 0.9);
+        front.fillCircle(ex, ey, r * 0.05);
       }
 
+      // Россыпь глаз.
+      for (let i = 0; i < 7; i += 1) {
+        const angle = (Math.PI * 2 * i) / 7 + 0.3;
+        const eye = scene.add
+          .circle(Math.cos(angle) * r * 0.55, Math.sin(angle) * r * 0.55, i % 2 === 0 ? 5 : 4, cfg.eyeColor, 0.95);
+        eyes.push(eye);
+      }
+
+      const core = scene.add.circle(0, 0, r * 0.3, cfg.eyeColor, 0.4);
+      glow = scene.add.circle(0, 0, r * 0.16, light, 0.9);
+
       // Споры, поднимающиеся от тела.
-      const spores: Phaser.GameObjects.Arc[] = [];
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 7; i += 1) {
         const angle = (Math.PI * 2 * i) / 7 + 0.5;
         const spore = scene.add
           .circle(
-            Math.cos(angle) * (cfg.radius + 4),
-            Math.sin(angle) * (cfg.radius + 4),
-            2.6,
-            cfg.lightStrokeColor,
-            0.7
+            Math.cos(angle) * (r + 4),
+            Math.sin(angle) * (r + 4),
+            3,
+            light,
+            0.75
           )
           .setBlendMode(Phaser.BlendModes.ADD);
-        spores.push(spore);
+        container.add(spore);
         scene.tweens.add({
           targets: spore,
-          y: spore.y - 34,
+          y: spore.y - 38,
           alpha: 0,
           duration: 1700 + i * 200,
           repeat: -1,
@@ -167,19 +250,7 @@ export function createBossVisual(
         });
       }
 
-      const core = scene.add.circle(0, 0, 13, cfg.eyeColor, 0.5);
-      glow = scene.add.circle(0, 0, 7, cfg.lightStrokeColor, 0.9);
-
-      container.add([
-        sporeHalo,
-        aura,
-        bodyShape,
-        lumps,
-        ...spores,
-        ...extraEyes,
-        core,
-        glow,
-      ]);
+      container.add([sporeHalo, aura, bodyShape, front, ...eyes, core, glow]);
 
       scene.tweens.add({
         targets: [sporeHalo, core, glow],
@@ -195,59 +266,125 @@ export function createBossVisual(
     }
 
     case 'DROWNED_KING': {
-      // Король-утопленник: корона, трезубец и поднимающиеся пузыри.
-      const aura = scene.add.circle(0, 0, cfg.radius + 18, 0x03161d, 0.42);
+      // Король-утопленник: корона, трезубец и мантия из водорослей.
+      const aura = scene.add.circle(0, 0, r + 18, 0x03161d, 0.38);
       const tideHalo = scene.add
-        .circle(0, 0, cfg.radius + 32, cfg.lightStrokeColor, 0.1)
+        .circle(0, 0, r + 32, light, 0.1)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
-      const bodyHighlight = scene.add.circle(-9, -10, cfg.radius * 0.7, 0x0e4a5c, 0.35);
+      // Мантия из водорослей.
+      back.lineStyle(3, armorDark, 0.8);
+      for (let i = 0; i < 4; i += 1) {
+        back.beginPath();
+        back.moveTo(-r * 0.55, -r * 0.3 + i * 9);
+        back.lineTo(-r - 10, -r * 0.45 + i * 10);
+        back.lineTo(-r + 2, -r * 0.15 + i * 9);
+        back.strokePath();
+      }
+
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [
+            r * 0.9,
+            -r * 0.4,
+            r * 0.6,
+            -r * 0.9,
+            -r * 0.3,
+            -r * 0.95,
+            -r * 0.95,
+            -r * 0.5,
+            -r,
+            r * 0.3,
+            -r * 0.55,
+            r * 0.85,
+            r * 0.35,
+            r * 0.95,
+            r * 0.9,
+            r * 0.3,
+          ],
+          flesh
+        )
+        .setOrigin(0)
+        .setStrokeStyle(4, accent);
+
+      const front = scene.add.graphics();
+
+      // Рёбра и наросшая корка.
+      for (let i = 0; i < 3; i += 1) {
+        seam(front, -r * 0.25, -r * 0.45 + i * r * 0.28, r * 0.5, -r * 0.55 + i * r * 0.28, armor, 0.7, 2);
+      }
+      seam(front, -r * 0.35, -r * 0.6, -r * 0.2, r * 0.75, light, 0.3, 2);
+      for (const [bx, by] of [
+        [-r * 0.5, r * 0.1],
+        [r * 0.15, -r * 0.55],
+        [r * 0.6, r * 0.2],
+      ]) {
+        front.fillStyle(bone, 0.6);
+        front.fillCircle(bx, by, 3);
+      }
 
       // Корона: три зубца над головой.
-      const crown = scene.add.graphics();
-      crown.fillStyle(0xb08a4a, 0.95);
-      const crownY = -cfg.radius - 4;
-      crown.fillTriangle(-24, crownY + 10, -17, crownY - 14, -9, crownY + 8);
-      crown.fillTriangle(-5, crownY + 8, 0, crownY - 20, 5, crownY + 8);
-      crown.fillTriangle(9, crownY + 8, 17, crownY - 14, 24, crownY + 10);
+      const crownBase = -r * 0.88;
+      const crown = [
+        -r * 0.45, crownBase,
+        -r * 0.45, crownBase - r * 0.3,
+        -r * 0.22, crownBase - r * 0.12,
+        -r * 0.02, crownBase - r * 0.44,
+        r * 0.2, crownBase - r * 0.12,
+        r * 0.45, crownBase - r * 0.3,
+        r * 0.45, crownBase,
+      ];
+      fillPolygon(front, crown, armor, OUTLINE);
+      fillPolygon(
+        front,
+        [-r * 0.34, crownBase - r * 0.06, -r * 0.02, crownBase - r * 0.34, r * 0.3, crownBase - r * 0.06],
+        bone,
+        undefined
+      );
 
       // Трезубец: древко и три зубца.
-      const staff = scene.add.rectangle(cfg.radius + 14, 4, 5, cfg.radius * 1.6, 0x475569);
-      const prongTop = scene.add
-        .polygon(cfg.radius + 14, -cfg.radius * 0.7, [0, 0, 4, -18, 8, 0], cfg.lightStrokeColor, 0.85)
-        .setOrigin(0);
-      const prongLeft = scene.add
-        .polygon(cfg.radius + 5, -cfg.radius * 0.5, [0, 0, 3, -13, 6, 0], cfg.lightStrokeColor, 0.7)
-        .setOrigin(0);
-      const prongRight = scene.add
-        .polygon(cfg.radius + 23, -cfg.radius * 0.5, [0, 0, 3, -13, 6, 0], cfg.lightStrokeColor, 0.7)
-        .setOrigin(0);
+      const staffX = r * 1.02;
+      seam(front, staffX, -r * 0.35, staffX, r * 1.05, 0x94a3b8, 0.9, 4);
+      for (const [px, len] of [
+        [staffX - 9, 0.22],
+        [staffX, 0.38],
+        [staffX + 9, 0.22],
+      ] as const) {
+        fillPolygon(
+          front,
+          [px - 3, -r * (0.3 + len), px, -r * (0.5 + len), px + 3, -r * (0.3 + len)],
+          bone,
+          OUTLINE
+        );
+      }
 
       const eyeGlow = scene.add
-        .circle(16, 0, 14, cfg.eyeColor, 0.2)
+        .circle(r * 0.45, 0, r * 0.35, cfg.eyeColor, 0.2)
         .setBlendMode(Phaser.BlendModes.ADD);
-      const e1 = scene.add.circle(18, -9, 5, cfg.eyeColor);
-      const e2 = scene.add.circle(18, 9, 5, cfg.eyeColor);
+      const e1 = scene.add.circle(r * 0.5, -r * 0.2, 6, cfg.eyeColor);
+      const e2 = scene.add.circle(r * 0.5, r * 0.2, 6, cfg.eyeColor);
       eyes.push(e1, e2);
+      glow = scene.add.circle(r * 0.5, 0, r * 0.12, light, 0.7);
 
       // Пузыри, поднимающиеся от тела.
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 6; i += 1) {
         const angle = (Math.PI * 2 * i) / 6 + 0.3;
         const bubble = scene.add
           .circle(
-            Math.cos(angle) * (cfg.radius + 8),
-            Math.sin(angle) * (cfg.radius + 8),
-            2.4,
-            cfg.lightStrokeColor,
-            0.65
+            Math.cos(angle) * (r + 8),
+            Math.sin(angle) * (r + 8),
+            2.8,
+            light,
+            0.7
           )
           .setBlendMode(Phaser.BlendModes.ADD);
         container.add(bubble);
         scene.tweens.add({
           targets: bubble,
-          y: bubble.y - 38,
+          y: bubble.y - 42,
           alpha: 0,
           duration: 1500 + i * 210,
           repeat: -1,
@@ -258,14 +395,11 @@ export function createBossVisual(
       container.add([
         tideHalo,
         aura,
-        staff,
-        prongLeft,
-        prongTop,
-        prongRight,
-        crown,
+        back,
         bodyShape,
-        bodyHighlight,
+        front,
         eyeGlow,
+        glow,
         e1,
         e2,
       ]);
@@ -284,54 +418,88 @@ export function createBossVisual(
     }
 
     case 'ASH_LORD': {
-      // Пепельный Владыка: корона углей, тяжёлые плечи и пепел вокруг.
-      const aura = scene.add.circle(0, 0, cfg.radius + 20, 0x2a0b04, 0.42);
+      // Пепельный Владыка: корона углей, тяжёлые плечи и пепельная мантия.
+      const aura = scene.add.circle(0, 0, r + 20, 0x2a0b04, 0.38);
       const emberHalo = scene.add
-        .circle(0, 0, cfg.radius + 34, cfg.eyeColor, 0.1)
+        .circle(0, 0, r + 34, cfg.eyeColor, 0.1)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
-      const bodyHighlight = scene.add.circle(-10, -11, cfg.radius * 0.7, 0x7c2d12, 0.3);
+      // Тяжёлые наплечники.
+      plate(back, [0, -r + 2, 20, -r - 14, 34, -r + 6, 8, -r + 14], armorDark);
+      plate(back, mirrorCoords([0, -r + 2, 20, -r - 14, 34, -r + 6, 8, -r + 14]), armorDark);
 
-      const plateTop = scene.add
-        .polygon(4, -cfg.radius + 12, [0, 0, 30, -16, 14, 9], 0x431407)
-        .setOrigin(0);
-      const plateBottom = scene.add
-        .polygon(4, cfg.radius - 12, [0, 0, 30, 16, 14, -9], 0x431407)
-        .setOrigin(0);
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [
+            r * 0.9,
+            -r * 0.35,
+            r * 0.6,
+            -r * 0.9,
+            -r * 0.4,
+            -r,
+            -r * 0.95,
+            -r * 0.55,
+            -r,
+            r * 0.25,
+            -r * 0.6,
+            r * 0.85,
+            r * 0.25,
+            r,
+            r * 0.85,
+            r * 0.45,
+          ],
+          flesh
+        )
+        .setOrigin(0)
+        .setStrokeStyle(4, accent);
+
+      const front = scene.add.graphics();
+
+      // Пепельная мантия: слои ткани.
+      for (let i = 0; i < 3; i += 1) {
+        seam(front, -r * 0.7, -r * 0.2 + i * r * 0.3, -r * 0.15, r * 0.1 + i * r * 0.3, armorDark, 0.8, 2);
+      }
+      // Нагрудная пластина.
+      plate(front, [r * 0.25, -r * 0.35, r * 0.6, -r * 0.1, r * 0.5, r * 0.35, r * 0.05, r * 0.45, r * 0.05, -r * 0.15], armorDark);
+      rivet(front, r * 0.35, 0, armor, 2.2);
+      rivet(front, r * 0.15, r * 0.3, armor, 1.8);
 
       // Корона из углей по верхней дуге.
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 5; i += 1) {
         const angle = -Math.PI * 0.85 + (i * Math.PI * 0.7) / 4;
-        const x = Math.cos(angle) * (cfg.radius + 2);
-        const y = Math.sin(angle) * (cfg.radius + 2);
-        const coal = scene.add
-          .polygon(x, y, [0, -10, 6, 4, -6, 4], i % 2 === 0 ? 0xf97316 : cfg.lightStrokeColor, 0.9)
-          .setOrigin(0);
-        container.add(coal);
+        const cx = Math.cos(angle) * (r + 2);
+        const cy = Math.sin(angle) * (r + 2);
+        fillPolygon(
+          front,
+          [cx - 6, cy + 4, cx, cy - 12, cx + 6, cy + 4],
+          i % 2 === 0 ? 0xf97316 : armor,
+          OUTLINE
+        );
       }
 
-      const core = scene.add.circle(0, 0, 16, cfg.eyeColor, 0.35);
-      glow = scene.add.circle(0, 0, 8, cfg.lightStrokeColor, 0.95);
-      const e1 = scene.add.circle(18, -9, 4.5, cfg.eyeColor);
-      const e2 = scene.add.circle(18, 9, 4.5, cfg.eyeColor);
+      const core = scene.add.circle(0, 0, r * 0.34, cfg.eyeColor, 0.35);
+      glow = scene.add.circle(0, 0, r * 0.16, light, 0.95);
+      const e1 = scene.add.circle(r * 0.5, -r * 0.22, 5.5, cfg.eyeColor);
+      const e2 = scene.add.circle(r * 0.5, r * 0.22, 5.5, cfg.eyeColor);
       eyes.push(e1, e2);
 
       // Пепел, медленно поднимающийся вверх.
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 7; i += 1) {
         const angle = (Math.PI * 2 * i) / 7 + 0.4;
         const ash = scene.add.circle(
-          Math.cos(angle) * (cfg.radius + 10),
-          Math.sin(angle) * (cfg.radius + 6),
-          2.2,
+          Math.cos(angle) * (r + 12),
+          Math.sin(angle) * (r + 8),
+          2.6,
           0xd6d3d1,
-          0.55
+          0.6
         );
         container.add(ash);
         scene.tweens.add({
           targets: ash,
-          y: ash.y - 44,
+          y: ash.y - 48,
           alpha: 0,
           duration: 1800 + i * 190,
           repeat: -1,
@@ -342,10 +510,9 @@ export function createBossVisual(
       container.add([
         emberHalo,
         aura,
-        plateTop,
-        plateBottom,
+        back,
         bodyShape,
-        bodyHighlight,
+        front,
         core,
         glow,
         e1,
@@ -366,36 +533,72 @@ export function createBossVisual(
     }
 
     case 'GLASSBLOWER': {
-      // Стеклодув: трубка и раскалённая стеклянная сфера.
-      const aura = scene.add.circle(0, 0, cfg.radius + 18, 0x062c38, 0.42);
+      // Стеклодув: трубка с раскалённой сферой, фартук и осколки.
+      const aura = scene.add.circle(0, 0, r + 18, 0x062c38, 0.38);
       const glassHalo = scene.add
-        .circle(0, 0, cfg.radius + 30, cfg.lightStrokeColor, 0.1)
+        .circle(0, 0, r + 30, light, 0.1)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
-      const bodyHighlight = scene.add.circle(-9, -10, cfg.radius * 0.7, 0x155e75, 0.35);
+      // Сгорбленная спина и наплечник.
+      fillPolygon(back, [-r * 0.2, -r * 0.75, -r * 0.95, -r * 0.4, -r * 0.9, r * 0.35, -r * 0.1, r * 0.6], robe, accent, 0.7);
+      plate(back, [0, -r + 6, 16, -r - 8, 26, -r + 8, 8, -r + 12], armorDark);
+
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [
+            r * 0.9,
+            -r * 0.3,
+            r * 0.55,
+            -r * 0.8,
+            -r * 0.3,
+            -r * 0.95,
+            -r,
+            -r * 0.3,
+            -r * 0.85,
+            r * 0.6,
+            r * 0.1,
+            r * 0.95,
+            r * 0.85,
+            r * 0.4,
+          ],
+          flesh
+        )
+        .setOrigin(0)
+        .setStrokeStyle(4, accent);
+
+      const front = scene.add.graphics();
+
+      // Кожаный фартук и швы.
+      fillPolygon(front, [r * 0.1, -r * 0.2, r * 0.75, -r * 0.05, r * 0.7, r * 0.6, r * 0.15, r * 0.75], shade(accent, -62), OUTLINE);
+      seam(front, r * 0.2, -r * 0.15, r * 0.2, r * 0.65, armor, 0.7, 2);
+      seam(front, -r * 0.5, -r * 0.5, -r * 0.35, r * 0.55, light, 0.3, 2);
 
       // Трубка, уходящая вперёд.
-      const pipe = scene.add
-        .rectangle(cfg.radius + 18, 0, cfg.radius * 1.3, 7, 0x475569)
-        .setRotation(0.12);
+      const pipe = scene.add.rectangle(r * 0.75, -r * 0.1, r * 0.95, 8, 0x94a3b8).setRotation(0.12);
       const bulbGlow = scene.add
-        .circle(cfg.radius + 26, -6, 22, cfg.eyeColor, 0.18)
+        .circle(r * 1.2, -r * 0.2, r * 0.42, cfg.eyeColor, 0.18)
         .setBlendMode(Phaser.BlendModes.ADD);
-      const bulb = scene.add.circle(cfg.radius + 26, -6, 12, cfg.lightStrokeColor, 0.85);
-      glow = scene.add.circle(cfg.radius + 26, -6, 7, 0xf0f9ff, 1);
+      const bulb = scene.add.circle(r * 1.2, -r * 0.2, r * 0.25, light, 0.9);
+      glow = scene.add.circle(r * 1.2, -r * 0.2, r * 0.13, 0xf0f9ff, 1);
+
+      // Очки-маска.
+      seam(front, r * 0.3, -r * 0.35, r * 0.5, -r * 0.45, 0x94a3b8, 0.9, 3);
+      front.fillStyle(0x0b0f17, 0.9);
+      front.fillCircle(r * 0.42, -r * 0.42, r * 0.1);
 
       // Осколки по орбите.
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 6; i += 1) {
         const angle = (Math.PI * 2 * i) / 6 + 0.2;
         const shard = scene.add
           .polygon(
-            Math.cos(angle) * (cfg.radius + 12),
-            Math.sin(angle) * (cfg.radius + 12),
-            [0, -8, 5, 0, 0, 8, -5, 0],
-            cfg.lightStrokeColor,
-            0.5
+            Math.cos(angle) * (r + 14),
+            Math.sin(angle) * (r + 14),
+            [0, -10, 6, 0, 0, 10, -6, 0],
+            light,
+            0.55
           )
           .setOrigin(0);
         container.add(shard);
@@ -409,21 +612,20 @@ export function createBossVisual(
         });
       }
 
-      const e1 = scene.add.circle(14, -9, 4, cfg.eyeColor);
-      const e2 = scene.add.circle(14, 9, 4, cfg.eyeColor);
-      eyes.push(e1, e2);
+      const e1 = scene.add.circle(r * 0.42, -r * 0.42, 3.4, cfg.eyeColor);
+      eyes.push(e1);
 
       container.add([
         glassHalo,
         aura,
+        back,
         pipe,
         bodyShape,
-        bodyHighlight,
+        front,
         bulbGlow,
         bulb,
         glow,
         e1,
-        e2,
       ]);
 
       scene.tweens.add({
@@ -441,51 +643,90 @@ export function createBossVisual(
 
     case 'BLIND_READER': {
       // Безглазый Чтец: раскрытая книга вместо лица и парящие страницы.
-      const aura = scene.add.circle(0, 0, cfg.radius + 18, 0x241c0b, 0.42);
+      const aura = scene.add.circle(0, 0, r + 18, 0x241c0b, 0.38);
       const pageHalo = scene.add
-        .circle(0, 0, cfg.radius + 28, cfg.lightStrokeColor, 0.08)
+        .circle(0, 0, r + 28, light, 0.08)
         .setBlendMode(Phaser.BlendModes.ADD);
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [
+            r * 0.85,
+            -r * 0.3,
+            r * 0.5,
+            -r * 0.85,
+            -r * 0.3,
+            -r,
+            -r * 0.95,
+            -r * 0.45,
+            -r,
+            r * 0.3,
+            -r * 0.55,
+            r * 0.9,
+            r * 0.3,
+            r * 0.95,
+            r * 0.8,
+            r * 0.35,
+          ],
+          flesh
+        )
+        .setOrigin(0)
+        .setStrokeStyle(4, accent);
 
-      // Раскрытая книга: две страницы под углом.
-      const leftPage = scene.add
-        .polygon(4, 0, [0, -14, -30, -20, -30, 18, 0, 12], 0xd6c9a3, 0.92)
-        .setOrigin(0);
-      const rightPage = scene.add
-        .polygon(4, 0, [0, -14, 30, -20, 30, 18, 0, 12], 0xe8dcc0, 0.92)
-        .setOrigin(0);
-      const spine = scene.add.rectangle(4, 0, 3, 28, 0x8a7340, 0.95);
-      const rune = scene.add.graphics();
-      rune.lineStyle(1.5, 0xb45309, 0.8);
-      rune.lineBetween(-20, -6, -8, -6);
-      rune.lineBetween(-20, 0, -8, 0);
-      rune.lineBetween(10, -6, 22, -6);
-      rune.lineBetween(10, 0, 22, 0);
+      const front = scene.add.graphics();
+
+      // Ряса и складки.
+      for (let i = 0; i < 3; i += 1) {
+        seam(front, -r * 0.55, -r * 0.1 + i * r * 0.25, -r * 0.1, r * 0.2 + i * r * 0.25, armorDark, 0.8, 2);
+      }
+
+      // Раскрытая книга на месте лица.
+      fillPolygon(front, [r * 0.35, -r * 0.55, r * 0.95, -r * 0.75, r * 0.95, r * 0.4, r * 0.35, r * 0.55], 0xd6c9a3, 0x8a7340);
+      fillPolygon(front, [r * 0.35, -r * 0.55, -r * 0.2, -r * 0.7, -r * 0.2, r * 0.35, r * 0.35, r * 0.55], 0xe8dcc0, 0x8a7340);
+      seam(front, r * 0.35, -r * 0.55, r * 0.35, r * 0.55, 0x8a7340, 0.95, 2);
+      front.lineStyle(2, 0xb45309, 0.8);
+      for (let i = 0; i < 3; i += 1) {
+        front.beginPath();
+        front.moveTo(r * 0.45, -r * 0.3 + i * r * 0.25);
+        front.lineTo(r * 0.8, -r * 0.35 + i * r * 0.25);
+        front.strokePath();
+        front.beginPath();
+        front.moveTo(r * 0.25, -r * 0.3 + i * r * 0.25);
+        front.lineTo(-r * 0.05, -r * 0.35 + i * r * 0.25);
+        front.strokePath();
+      }
+
+      // Свечи на плечах.
+      for (const cy of [-r * 0.85, r * 0.75]) {
+        seam(front, -r * 0.25, cy, -r * 0.25, cy - 12, 0xf5f5f4, 0.9, 4);
+        front.fillStyle(0xfbbf24, 0.9);
+        front.fillCircle(-r * 0.25, cy - 15, 2.6);
+      }
 
       // Повязка на глазах.
-      const band = scene.add.rectangle(0, -4, cfg.radius * 1.4, 10, 0xe7e5e4, 0.9);
-      const e1 = scene.add.circle(0, -4, 3, cfg.eyeColor);
+      const band = scene.add.rectangle(r * 0.15, -r * 0.5, r * 0.7, 10, 0xe7e5e4, 0.9);
+      const e1 = scene.add.circle(r * 0.15, -r * 0.5, 3, cfg.eyeColor);
       eyes.push(e1);
 
       // Парящие страницы.
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 5; i += 1) {
         const angle = (Math.PI * 2 * i) / 5 + 0.4;
         const page = scene.add
           .rectangle(
-            Math.cos(angle) * (cfg.radius + 14),
-            Math.sin(angle) * (cfg.radius + 10),
-            10,
-            13,
+            Math.cos(angle) * (r + 16),
+            Math.sin(angle) * (r + 12),
+            12,
+            15,
             0xd6c9a3,
-            0.6
+            0.65
           )
           .setRotation(angle);
         container.add(page);
         scene.tweens.add({
           targets: page,
-          y: page.y - 26,
+          y: page.y - 28,
           alpha: 0,
           duration: 1600 + i * 200,
           repeat: -1,
@@ -493,17 +734,14 @@ export function createBossVisual(
         });
       }
 
-      const core = scene.add.circle(4, 0, 10, cfg.lightStrokeColor, 0.25);
-      glow = scene.add.circle(4, 0, 5, cfg.lightStrokeColor, 0.9);
+      const core = scene.add.circle(r * 0.35, 0, r * 0.24, light, 0.25);
+      glow = scene.add.circle(r * 0.35, 0, r * 0.12, light, 0.9);
 
       container.add([
         pageHalo,
         aura,
         bodyShape,
-        leftPage,
-        rightPage,
-        spine,
-        rune,
+        front,
         band,
         core,
         glow,
@@ -524,52 +762,79 @@ export function createBossVisual(
     }
 
     case 'HAMMERER': {
-      // Молотобоец: горб, тяжёлые плечи и кузнечный молот.
-      const aura = scene.add.circle(0, 0, cfg.radius + 18, 0x2a1208, 0.44);
+      // Молотобоец: горб, наковальня-плечо и кузнечный молот.
+      const aura = scene.add.circle(0, 0, r + 18, 0x2a1208, 0.4);
       const forgeHalo = scene.add
-        .circle(0, 0, cfg.radius + 30, cfg.eyeColor, 0.08)
+        .circle(0, 0, r + 30, cfg.eyeColor, 0.08)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
-      const bodyHighlight = scene.add.circle(-10, -11, cfg.radius * 0.7, 0x7c2d12, 0.35);
+      // Горб и наплечники.
+      fillPolygon(back, [-r * 0.2, -r * 0.7, -r * 0.95, -r * 0.5, -r * 0.85, r * 0.1, -r * 0.15, r * 0.2], robe, accent, 0.7);
+      plate(back, [0, -r + 4, 18, -r - 12, 30, -r + 6, 8, -r + 12], armorDark);
+      plate(back, mirrorCoords([0, -r + 4, 18, -r - 12, 30, -r + 6, 8, -r + 12]), armorDark);
 
-      const plateTop = scene.add
-        .polygon(4, -cfg.radius + 12, [0, 0, 32, -16, 14, 10], 0x431407)
-        .setOrigin(0);
-      const plateBottom = scene.add
-        .polygon(4, cfg.radius - 12, [0, 0, 32, 16, 14, -10], 0x431407)
-        .setOrigin(0);
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [
+            r * 0.9,
+            -r * 0.35,
+            r * 0.55,
+            -r * 0.85,
+            -r * 0.4,
+            -r,
+            -r,
+            -r * 0.35,
+            -r * 0.9,
+            r * 0.55,
+            r * 0.1,
+            r * 0.95,
+            r * 0.85,
+            r * 0.45,
+          ],
+          flesh
+        )
+        .setOrigin(0)
+        .setStrokeStyle(4, accent);
+
+      const front = scene.add.graphics();
+
+      // Фартук и заклёпки.
+      fillPolygon(front, [r * 0.1, -r * 0.25, r * 0.75, -r * 0.1, r * 0.7, r * 0.65, r * 0.15, r * 0.8], armorDark, OUTLINE);
+      rivet(front, r * 0.3, 0, armor, 2.4);
+      rivet(front, r * 0.3, r * 0.35, armor, 2.2);
+      rivet(front, r * 0.05, r * 0.6, armor, 2);
+      seam(front, -r * 0.5, -r * 0.55, -r * 0.35, r * 0.5, light, 0.3, 2);
 
       // Молот: древко и тяжёлая голова.
-      const handle = scene.add
-        .rectangle(cfg.radius + 16, 4, 6, cfg.radius * 1.5, 0x57534e)
-        .setRotation(-0.18);
+      const handle = scene.add.rectangle(r * 0.95, 0, 7, r * 1.35, 0x57534e).setRotation(-0.18);
       const head = scene.add
-        .rectangle(cfg.radius + 22, -cfg.radius * 0.62, 26, 18, 0x78716c)
+        .rectangle(r * 1.15, -r * 0.6, 32, 22, 0x78716c)
         .setRotation(-0.18)
-        .setStrokeStyle(2, 0xb45309, 0.8);
+        .setStrokeStyle(2, armor, 0.9);
 
-      const core = scene.add.circle(0, 0, 16, cfg.eyeColor, 0.3);
-      glow = scene.add.circle(0, 0, 8, cfg.lightStrokeColor, 0.95);
-      const e1 = scene.add.circle(16, -10, 4.5, cfg.eyeColor);
-      const e2 = scene.add.circle(16, 10, 4.5, cfg.eyeColor);
+      const core = scene.add.circle(0, 0, r * 0.33, cfg.eyeColor, 0.3);
+      glow = scene.add.circle(0, 0, r * 0.16, light, 0.95);
+      const e1 = scene.add.circle(r * 0.48, -r * 0.25, 5.5, cfg.eyeColor);
+      const e2 = scene.add.circle(r * 0.48, r * 0.25, 5.5, cfg.eyeColor);
       eyes.push(e1, e2);
 
       // Искры из горна.
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 6; i += 1) {
         const angle = (Math.PI * 2 * i) / 6 + 0.5;
         const spark = scene.add.circle(
-          Math.cos(angle) * (cfg.radius + 8),
-          Math.sin(angle) * (cfg.radius + 6),
-          2.2,
-          cfg.lightStrokeColor,
-          0.65
+          Math.cos(angle) * (r + 10),
+          Math.sin(angle) * (r + 8),
+          2.6,
+          light,
+          0.75
         );
         container.add(spark);
         scene.tweens.add({
           targets: spark,
-          y: spark.y - 36,
+          y: spark.y - 40,
           alpha: 0,
           duration: 1500 + i * 180,
           repeat: -1,
@@ -580,12 +845,11 @@ export function createBossVisual(
       container.add([
         forgeHalo,
         aura,
-        plateTop,
-        plateBottom,
+        back,
         handle,
         head,
         bodyShape,
-        bodyHighlight,
+        front,
         core,
         glow,
         e1,
@@ -607,59 +871,65 @@ export function createBossVisual(
 
     case 'FROST_BELL': {
       // Стылый Колокол: тело-колокол, язык и морозное кольцо.
-      const aura = scene.add.circle(0, 0, cfg.radius + 18, 0x062033, 0.44);
+      const aura = scene.add.circle(0, 0, r + 18, 0x062033, 0.4);
       const frostHalo = scene.add
-        .circle(0, 0, cfg.radius + 34, cfg.lightStrokeColor, 0.1)
+        .circle(0, 0, r + 34, light, 0.1)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const bodyShape = scene.add
+      // Цепи, на которых подвешен колокол.
+      for (let i = -1; i <= 1; i += 1) {
+        seam(back, i * 8, -r - 6, i * 14, -r - 22, 0x94a3b8, 0.8, 2);
+      }
+
+      bodyShape = scene.add
         .polygon(
           0,
           0,
           [
-            [0, -cfg.radius - 6],
-            [cfg.radius * 0.55, -cfg.radius * 0.55],
-            [cfg.radius, cfg.radius * 0.7],
-            [-cfg.radius, cfg.radius * 0.7],
-            [-cfg.radius * 0.55, -cfg.radius * 0.55],
+            [0, -r - 6],
+            [r * 0.55, -r * 0.55],
+            [r, r * 0.7],
+            [-r, r * 0.7],
+            [-r * 0.55, -r * 0.55],
           ],
-          cfg.bodyColor
+          flesh
         )
         .setOrigin(0)
-        .setStrokeStyle(4, cfg.strokeColor);
+        .setStrokeStyle(4, accent);
 
-      const rim = scene.add.rectangle(0, cfg.radius * 0.7, cfg.radius * 2, 8, cfg.strokeColor, 0.9);
-      const clapper = scene.add.circle(0, cfg.radius * 0.78, 7, cfg.eyeColor, 0.9);
-      glow = scene.add
-        .circle(0, cfg.radius * 0.78, 14, cfg.lightStrokeColor, 0.3)
-        .setBlendMode(Phaser.BlendModes.ADD);
+      const front = scene.add.graphics();
 
-      // Морозные грани на теле.
-      const runes = scene.add.graphics();
-      runes.lineStyle(2, cfg.lightStrokeColor, 0.55);
-      runes.lineBetween(0, -cfg.radius * 0.6, 0, cfg.radius * 0.55);
-      runes.lineBetween(-cfg.radius * 0.45, -cfg.radius * 0.1, cfg.radius * 0.45, -cfg.radius * 0.1);
+      // Морозные грани и обод.
+      front.lineStyle(2, light, 0.5);
+      front.lineBetween(0, -r * 0.6, 0, r * 0.55);
+      front.lineBetween(-r * 0.45, -r * 0.1, r * 0.45, -r * 0.1);
+      front.lineBetween(-r * 0.62, r * 0.25, r * 0.62, r * 0.25);
+      fillPolygon(front, [-r, r * 0.62, r, r * 0.62, r * 0.9, r * 0.8, -r * 0.9, r * 0.8], armorDark, OUTLINE);
 
-      const e1 = scene.add.circle(-14, -10, 4, cfg.eyeColor);
-      const e2 = scene.add.circle(14, -10, 4, cfg.eyeColor);
+      const clapper = scene.add.circle(0, r * 0.78, 8, cfg.eyeColor, 0.95);
+      glow = scene.add.circle(0, r * 0.78, 16, light, 0.3).setBlendMode(Phaser.BlendModes.ADD);
+
+      const e1 = scene.add.circle(-r * 0.3, -r * 0.15, 4.5, cfg.eyeColor);
+      const e2 = scene.add.circle(r * 0.3, -r * 0.15, 4.5, cfg.eyeColor);
       eyes.push(e1, e2);
 
       // Ледяные осколки вокруг.
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 8; i += 1) {
         const angle = (Math.PI * 2 * i) / 8;
         const shard = scene.add
           .polygon(
-            Math.cos(angle) * (cfg.radius + 12),
-            Math.sin(angle) * (cfg.radius + 8),
-            [0, -6, 4, 0, 0, 6, -4, 0],
-            cfg.lightStrokeColor,
-            0.5
+            Math.cos(angle) * (r + 14),
+            Math.sin(angle) * (r + 10),
+            [0, -8, 5, 0, 0, 8, -5, 0],
+            light,
+            0.55
           )
           .setOrigin(0);
         container.add(shard);
       }
 
-      container.add([frostHalo, aura, bodyShape, rim, runes, clapper, glow, e1, e2]);
+      container.add([frostHalo, aura, back, bodyShape, front, clapper, glow, e1, e2]);
 
       scene.tweens.add({
         targets: [frostHalo, glow],
@@ -675,59 +945,52 @@ export function createBossVisual(
     }
 
     case 'SHADE_WARDEN': {
-      // Тень стража: отражение игрока с тёмным пламенем на посохе.
-      const aura = scene.add.circle(0, 0, cfg.radius + 18, 0x1b0f2e, 0.44);
+      // Тень стража: рогатый шлем, рваный плащ и посох с тёмным пламенем.
+      const aura = scene.add.circle(0, 0, r + 18, 0x1b0f2e, 0.4);
       const shadeHalo = scene.add
-        .circle(0, 0, cfg.radius + 32, cfg.lightStrokeColor, 0.1)
+        .circle(0, 0, r + 32, light, 0.1)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const cloak = scene.add
-        .polygon(
-          -8,
-          0,
-          [
-            [0, -cfg.radius - 10],
-            [-cfg.radius - 4, -cfg.radius * 0.5],
-            [-cfg.radius + 4, 0],
-            [-cfg.radius - 4, cfg.radius * 0.5],
-            [0, cfg.radius + 10],
-          ],
-          0x1b0f2e
-        )
-        .setOrigin(0)
-        .setStrokeStyle(2, cfg.strokeColor, 0.8);
+      // Рваный плащ.
+      fillPolygon(
+        back,
+        [0, -r - 10, -r - 6, -r * 0.55, -r + 2, -r * 0.1, -r - 8, r * 0.25, -r - 2, r * 0.6, 0, r + 10],
+        robe,
+        accent,
+        0.8
+      );
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
-      const bodyHighlight = scene.add.circle(-9, -10, cfg.radius * 0.7, 0x3b1d63, 0.4);
+      bodyShape = scene.add.circle(0, 0, r, flesh).setStrokeStyle(4, accent);
 
-      // Посох с тёмным пламенем — отражение факела стража.
-      const staff = scene.add.rectangle(cfg.radius + 14, 0, 5, cfg.radius * 1.7, 0x3f3f46);
-      const flameOuter = scene.add.circle(cfg.radius + 14, -cfg.radius * 0.9, 16, cfg.strokeColor, 0.35);
-      const flameInner = scene.add.circle(cfg.radius + 14, -cfg.radius * 0.9, 9, cfg.lightStrokeColor, 0.9);
-      glow = scene.add.circle(cfg.radius + 14, -cfg.radius * 0.9, 5, 0xfaf5ff, 1);
+      const front = scene.add.graphics();
+
+      // Нагрудник и пояс.
+      plate(front, [r * 0.1, -r * 0.45, r * 0.55, -r * 0.15, r * 0.45, r * 0.3, 0, r * 0.5, -r * 0.25, r * 0.1, -r * 0.2, -r * 0.3], armorDark);
+      rivet(front, r * 0.2, 0, armor, 2.2);
+      seam(front, -r * 0.3, -r * 0.6, -r * 0.4, r * 0.5, light, 0.3, 2);
 
       // Рога шлема.
-      const hornTop = scene.add
-        .polygon(4, -cfg.radius + 4, [0, 0, 20, -14, 8, 8], 0x2e1065)
-        .setOrigin(0);
-      const hornBottom = scene.add
-        .polygon(4, cfg.radius - 4, [0, 0, 20, 14, 8, -8], 0x2e1065)
-        .setOrigin(0);
+      const horn = [r * 0.05, -r * 0.55, r * 0.55, -r * 1.05, r * 0.5, -r * 0.45];
+      plate(front, horn, armorDark);
+      plate(front, mirrorCoords(horn), armorDark);
 
-      const e1 = scene.add.circle(16, -9, 4.5, cfg.eyeColor);
-      const e2 = scene.add.circle(16, 9, 4.5, cfg.eyeColor);
+      // Посох с тёмным пламенем.
+      seam(front, r * 0.9, -r * 0.95, r * 0.9, r * 1.05, 0x57534e, 0.95, 6);
+      const flameOuter = scene.add.circle(r * 0.9, -r * 1.0, r * 0.34, accent, 0.4);
+      const flameInner = scene.add.circle(r * 0.9, -r * 1.0, r * 0.18, light, 0.9);
+      glow = scene.add.circle(r * 0.9, -r * 1.0, r * 0.1, 0xfaf5ff, 1);
+
+      const e1 = scene.add.circle(r * 0.42, -r * 0.18, 6, cfg.eyeColor);
+      const e2 = scene.add.circle(r * 0.42, r * 0.18, 6, cfg.eyeColor);
       eyes.push(e1, e2);
 
       container.add([
         shadeHalo,
         aura,
-        cloak,
-        staff,
-        hornTop,
-        hornBottom,
+        back,
         bodyShape,
-        bodyHighlight,
+        front,
         flameOuter,
         flameInner,
         glow,
@@ -759,66 +1022,88 @@ export function createBossVisual(
 
     case 'FLAME_EATER':
     default: {
-      const aura = scene.add.circle(0, 0, cfg.radius + 16, 0x450a0a, 0.35);
-      const outerGlow = scene.add.circle(0, 0, cfg.radius + 4, 0x7f1d1d, 0.25);
+      // Пожиратель Пламени: рогатая туша, рёбра-клетка и пылающая пасть.
+      const aura = scene.add.circle(0, 0, r + 16, 0x450a0a, 0.34);
       const emberHalo = scene.add
-        .circle(0, 0, cfg.radius + 28, 0xf97316, 0.12)
+        .circle(0, 0, r + 28, 0xf97316, 0.12)
         .setBlendMode(Phaser.BlendModes.ADD);
+      const back = scene.add.graphics();
 
-      const hornLeft = scene.add.polygon(
-        6,
-        -cfg.radius + 6,
-        [0, 0, 26, -12, 10, 10],
-        0x7f1d1d
-      ).setOrigin(0);
-      const hornRight = scene.add.polygon(
-        6,
-        cfg.radius - 6,
-        [0, 0, 26, 12, 10, -10],
-        0x7f1d1d
-      ).setOrigin(0);
-      const hornLeftLight = scene.add.polygon(
-        7,
-        -cfg.radius + 7,
-        [0, 0, 15, -6, 7, 5],
-        0xdc2626,
-        0.8
-      ).setOrigin(0);
-      const hornRightLight = scene.add.polygon(
-        7,
-        cfg.radius - 7,
-        [0, 0, 15, 6, 7, -5],
-        0xdc2626,
-        0.8
-      ).setOrigin(0);
+      // Рога и плечи.
+      const horn = [r * 0.15, -r * 0.5, r * 0.95, -r * 0.95, r * 0.7, -r * 0.3, r * 0.3, -r * 0.35];
+      plate(back, horn, armorDark);
+      plate(back, mirrorCoords(horn), armorDark);
+      plate(back, [0, -r * 0.8, r * 0.6, -r * 1.0, r * 0.8, -r * 0.55, r * 0.25, -r * 0.5], armorDark);
+      plate(back, mirrorCoords([0, -r * 0.8, r * 0.6, -r * 1.0, r * 0.8, -r * 0.55, r * 0.25, -r * 0.5]), armorDark);
 
-      const bodyShape = scene.add.circle(0, 0, cfg.radius, cfg.bodyColor)
-        .setStrokeStyle(4, cfg.strokeColor);
-      const bodyHighlight = scene.add.circle(-8, -8, cfg.radius * 0.7, 0x7f1d1d, 0.3);
+      bodyShape = scene.add
+        .polygon(
+          0,
+          0,
+          [
+            r * 0.95,
+            -r * 0.3,
+            r * 0.7,
+            -r * 0.85,
+            r * 0.05,
+            -r,
+            -r * 0.75,
+            -r * 0.8,
+            -r * 1.05,
+            -r * 0.15,
+            -r * 0.9,
+            r * 0.55,
+            -r * 0.25,
+            r * 0.95,
+            r * 0.6,
+            r * 0.8,
+            r * 0.95,
+            r * 0.25,
+          ],
+          flesh
+        )
+        .setOrigin(0)
+        .setStrokeStyle(4, accent);
 
-      // Огненное ядро: три слоя плюс аддитивное свечение.
+      const front = scene.add.graphics();
+
+      // Пылающая пасть.
+      fillPolygon(front, [r * 0.55, -r * 0.35, r * 1.05, 0, r * 0.55, r * 0.35], 0x1a0505, OUTLINE);
+      for (let i = 0; i < 3; i += 1) {
+        const ty = -r * 0.22 + i * r * 0.18;
+        fillPolygon(front, [r * 0.62 + i * 3, ty, r * 0.78 + i * 3, ty + 4, r * 0.62 + i * 3, ty + 8], bone, undefined);
+      }
+
+      // Рёбра-клетка над ядром.
+      front.lineStyle(3.5, armor, 0.9);
+      for (let i = -1; i <= 1; i += 1) {
+        front.beginPath();
+        front.arc(-r * 0.05, i * r * 0.12, r * 0.62, Math.PI * 0.55, Math.PI * 1.45);
+        front.strokePath();
+      }
+
       const flameGlow = scene.add
-        .circle(4, 0, 34, 0xea580c, 0.22)
+        .circle(0, 0, r * 0.62, 0xea580c, 0.22)
         .setBlendMode(Phaser.BlendModes.ADD);
-      const flameOuter = scene.add.circle(4, 0, 22, 0xea580c, 0.8);
-      const flameMid = scene.add.circle(4, 0, 14, 0xf97316, 0.95);
-      const glow = scene.add.circle(4, 0, 8, 0xfef08a, 1)
-        .setStrokeStyle(1, 0xfff7ed);
+      const flameOuter = scene.add.circle(0, 0, r * 0.42, 0xea580c, 0.85);
+      const flameMid = scene.add.circle(0, 0, r * 0.27, 0xf97316, 0.95);
+      const flameCore = scene.add.circle(0, 0, r * 0.14, 0xfef08a, 1).setStrokeStyle(1, 0xfff7ed);
+      glow = flameCore;
 
       // Угли, поднимающиеся от тела.
-      for (let i = 0; i < 5; i++) {
-        const angle = (Math.PI * 2 * i) / 5 + 0.4;
+      for (let i = 0; i < 6; i += 1) {
+        const angle = (Math.PI * 2 * i) / 6 + 0.4;
         const ember = scene.add.circle(
-          Math.cos(angle) * (cfg.radius + 6),
-          Math.sin(angle) * (cfg.radius + 6),
-          2.4,
+          Math.cos(angle) * (r + 8),
+          Math.sin(angle) * (r + 8),
+          2.8,
           0xfbbf24,
-          0.7
+          0.75
         );
         container.add(ember);
         scene.tweens.add({
           targets: ember,
-          y: ember.y - 26,
+          y: ember.y - 30,
           alpha: 0,
           duration: 1500 + i * 220,
           repeat: -1,
@@ -826,32 +1111,20 @@ export function createBossVisual(
         });
       }
 
-      const eyeLeft = scene.add
-        .circle(16, -12, 9, cfg.eyeColor, 0.22)
-        .setBlendMode(Phaser.BlendModes.ADD);
-      const eyeRight = scene.add
-        .circle(16, 12, 9, cfg.eyeColor, 0.22)
-        .setBlendMode(Phaser.BlendModes.ADD);
-      const e1 = scene.add.circle(16, -12, 4, cfg.eyeColor);
-      const e2 = scene.add.circle(16, 12, 4, cfg.eyeColor);
+      const e1 = scene.add.circle(r * 0.5, -r * 0.45, 5.5, cfg.eyeColor);
+      const e2 = scene.add.circle(r * 0.5, r * 0.45, 5.5, cfg.eyeColor);
       eyes.push(e1, e2);
 
       container.add([
         emberHalo,
         aura,
-        outerGlow,
-        hornLeft,
-        hornRight,
-        hornLeftLight,
-        hornRightLight,
+        back,
         bodyShape,
-        bodyHighlight,
+        front,
         flameGlow,
         flameOuter,
         flameMid,
-        glow,
-        eyeLeft,
-        eyeRight,
+        flameCore,
         e1,
         e2,
       ]);

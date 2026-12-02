@@ -32,7 +32,11 @@ import type {
   ProjectileEntity,
   SlowPoolEntity,
 } from './core/entities';
-import { drawCryptEnvironment, type WorldCrack } from './render/world';
+import {
+  drawCryptEnvironment,
+  type WorldCrack,
+  type WorldEnvironment,
+} from './render/world';
 import { createPlayer, applyPlayerPalette, type PlayerVisual } from './render/playerArt';
 import { createEnemyVisual } from './render/enemyArt';
 import { createBossVisual } from './render/bossArt';
@@ -90,12 +94,25 @@ type GameState = 'START' | 'PLAYING' | 'PAUSED' | 'GIFT' | 'GAMEOVER' | 'VICTORY
 const FLOOR_ROMAN = ['I', 'II', 'III'] as const;
 
 // Покачивание фигуры рыцаря при ходьбе (см. updateFigureAnimation).
-const WALK_BOB_AMPLITUDE = 2.2;
-const WALK_SWAY_AMPLITUDE = 0.05;
+/** Высота подскока корпуса и боковой шаг в мировых пикселях. */
+const WALK_BOB_AMPLITUDE = 2.6;
+const WALK_SIDE_AMPLITUDE = 1.3;
+const WALK_SWAY_AMPLITUDE = 0.055;
 const WALK_LEAN_FACTOR = 0.35;
+/** Сжатие/растяжение на шаге: доля масштаба. */
+const WALK_SQUASH = 0.03;
+/** Частота цикла шага и добавка за полную скорость. */
+const WALK_CYCLE_HZ = 2;
+const WALK_CYCLE_GAIN = 0.9;
+/** Мах рук вдоль взгляда. */
+const ARM_SWING_AMPLITUDE = 1.5;
 const IDLE_BREATH_AMPLITUDE = 1;
 /** Сколько секунд между двумя облачками пыли под ногами. */
 const STEP_DUST_INTERVAL = 0.22;
+/** Отдача при выстреле: длительность, кик назад и наклон. */
+const SHOT_RECOIL_DURATION = 0.12;
+const SHOT_RECOIL_DISTANCE = 2.4;
+const SHOT_RECOIL_TILT = 0.035;
 
 /** BaseSound в типах Phaser не объявляет setVolume, хотя все реальные звуки его имеют. */
 type VolumeControlledSound = Phaser.Sound.BaseSound & {
@@ -119,6 +136,8 @@ export class GameScene extends Phaser.Scene {
   /** Часы анимации фигуры и таймер пыли шагов. */
   private figureAnimTime = 0;
   private stepDustTimer = 0;
+  /** Остаток отдачи после выстрела: короткий кик фигуры назад. */
+  private shotRecoil = 0;
 
   // Постоянный прогресс и рассчитанные из улучшений характеристики
   private profile: Profile = loadProfile();
@@ -166,6 +185,8 @@ export class GameScene extends Phaser.Scene {
   /** Пока > 0, свет сужен взрывом светоеда. */
   private lightShrinkTimer = 0;
   private cracks: WorldCrack[] = [];
+  /** Фон выбранной локации: перерисовывается при смене карты. */
+  private environment!: WorldEnvironment;
 
   // Волны
   private waveIndex = 0;
@@ -274,9 +295,9 @@ export class GameScene extends Phaser.Scene {
       saveProfile(this.profile);
     }
 
-    const layout = drawCryptEnvironment(this);
-    this.cracks = layout.cracks;
-    this.torchLights = layout.torches;
+    this.environment = drawCryptEnvironment(this, this.selectedLevel);
+    this.cracks = this.environment.cracks;
+    this.torchLights = this.environment.torches;
 
     const glowKey = ensureGlowTexture(this);
 
@@ -848,23 +869,58 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Живая фигура рыцаря: при движении корпус пружинит и наклоняется в
-   * сторону шага, в покое — медленно дышит. Пыль выбрасывается шагами.
+   * Живая фигура рыцаря: при движении корпус подпрыгивает, шагает вбок,
+   * сжимается на приземлении и наклоняется в сторону шага. Руки качаются
+   * в противофазе, тень реагирует на подскок. В покое — медленное дыхание.
    */
   private updateFigureAnimation(dt: number, vx: number, vy: number): void {
     const figure = this.playerVisual.figure;
+    const shadow = this.playerVisual.shadow;
     const moving = vx !== 0 || vy !== 0;
     this.figureAnimTime += dt;
 
-    if (moving) {
-      // Две пульсации в секунду: корпус подпрыгивает, плечи покачиваются.
-      const phase = this.figureAnimTime * Math.PI * 2 * 2;
-      figure.y = Math.sin(phase) * WALK_BOB_AMPLITUDE;
-      figure.rotation = Math.sin(phase) * WALK_SWAY_AMPLITUDE;
+    // Отдача живёт отдельно от шага и гаснет за доли секунды.
+    const recoil = this.shotRecoil > 0 ? this.shotRecoil / SHOT_RECOIL_DURATION : 0;
+    this.shotRecoil = Math.max(0, this.shotRecoil - dt);
 
-      // Наклон в сторону движения: локальный поворот фигуры плюс прицел.
+    let localX = 0;
+    let localY = 0;
+    let rotation = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+    let hop = 0;
+
+    if (moving) {
+      const moveAmount = Math.min(1, Math.hypot(vx, vy));
+      const phase =
+        this.figureAnimTime *
+        Math.PI *
+        2 *
+        (WALK_CYCLE_HZ + moveAmount * WALK_CYCLE_GAIN);
+      const bob = Math.sin(phase);
+      const side = Math.cos(phase) * WALK_SIDE_AMPLITUDE;
+
+      // Подскок и боковой шаг считаем в мировых осях: контейнер повёрнут к прицелу.
+      const cos = Math.cos(this.aimAngle);
+      const sin = Math.sin(this.aimAngle);
+      localX = side * cos + bob * WALK_BOB_AMPLITUDE * sin;
+      localY = -side * sin + bob * WALK_BOB_AMPLITUDE * cos;
+
+      // Плечи покачиваются, корпус наклоняется в сторону движения.
+      rotation = Math.cos(phase) * WALK_SWAY_AMPLITUDE;
       const moveAngle = Math.atan2(vy, vx);
-      figure.rotation += Phaser.Math.Angle.Wrap(moveAngle - this.aimAngle) * WALK_LEAN_FACTOR;
+      rotation += Phaser.Math.Angle.Wrap(moveAngle - this.aimAngle) * WALK_LEAN_FACTOR;
+
+      // Сжатие на «приземлении» и растяжение в верхней точке.
+      scaleX = 1 - bob * WALK_SQUASH;
+      scaleY = 1 + bob * WALK_SQUASH;
+
+      // Руки качаются в противофазе: в верхней точке шага проходят рядом.
+      const swing = Math.cos(phase) * ARM_SWING_AMPLITUDE;
+      this.playerVisual.armLeft.x = swing;
+      this.playerVisual.armRight.x = -swing;
+
+      hop = (bob + 1) / 2;
 
       this.stepDustTimer -= dt;
       if (this.stepDustTimer <= 0) {
@@ -873,9 +929,42 @@ export class GameScene extends Phaser.Scene {
       }
     } else {
       this.stepDustTimer = 0;
-      figure.y = Math.sin(this.figureAnimTime * Math.PI * 2 * 0.35) * IDLE_BREATH_AMPLITUDE;
-      figure.rotation = Phaser.Math.Linear(figure.rotation, 0, Math.min(1, dt * 8));
+
+      // Дыхание — вертикально на экране, поэтому тоже переводим в локальные оси.
+      const breath =
+        Math.sin(this.figureAnimTime * Math.PI * 2 * 0.35) * IDLE_BREATH_AMPLITUDE;
+      const cos = Math.cos(this.aimAngle);
+      const sin = Math.sin(this.aimAngle);
+      localX = breath * sin;
+      localY = breath * cos;
+
+      rotation = Phaser.Math.Linear(figure.rotation, 0, Math.min(1, dt * 8));
+      this.playerVisual.armLeft.x = Phaser.Math.Linear(
+        this.playerVisual.armLeft.x,
+        0,
+        Math.min(1, dt * 8)
+      );
+      this.playerVisual.armRight.x = Phaser.Math.Linear(
+        this.playerVisual.armRight.x,
+        0,
+        Math.min(1, dt * 8)
+      );
+      scaleX = Phaser.Math.Linear(figure.scaleX, 1, Math.min(1, dt * 10));
+      scaleY = Phaser.Math.Linear(figure.scaleY, 1, Math.min(1, dt * 10));
     }
+
+    // Отдача: короткий кик назад по локальной оси взгляда.
+    localX -= recoil * SHOT_RECOIL_DISTANCE;
+    rotation -= recoil * SHOT_RECOIL_TILT;
+
+    figure.x = localX;
+    figure.y = localY;
+    figure.rotation = rotation;
+    figure.setScale(scaleX, scaleY);
+
+    // Тень сжимается и бледнеет, когда рыцарь выше всего над полом.
+    shadow.setScale(1 - hop * 0.08);
+    shadow.setAlpha(0.38 - hop * 0.08);
   }
 
   /** Облачко пыли под ногами: маленький круг растёт и растворяется. */
@@ -945,6 +1034,7 @@ export class GameScene extends Phaser.Scene {
     this.mana -= GAME_CONFIG.COMBAT.SHOT_MANA_COST;
     this.fireCooldown = this.getFireCooldown();
     this.shotsFired++;
+    this.shotRecoil = SHOT_RECOIL_DURATION;
 
     this.spawnPlayerProjectile(this.aimAngle);
 
@@ -2139,6 +2229,30 @@ export class GameScene extends Phaser.Scene {
     this.player.setPosition(this.playerX, this.playerY);
     this.playerVisual.shadow.setPosition(this.playerX + 2, this.playerY + 13);
     this.ambientGlow.setPosition(this.playerX, this.playerY);
+
+    // Сбрасываем следы анимации, чтобы меню и новый спуск начинались ровно.
+    this.playerVisual.figure.setPosition(0, 0).setRotation(0).setScale(1);
+    this.playerVisual.armLeft.x = 0;
+    this.playerVisual.armRight.x = 0;
+    this.playerVisual.shadow.setScale(1).setAlpha(0.38);
+    this.shotRecoil = 0;
+    this.figureAnimTime = 0;
+    this.stepDustTimer = 0;
+  }
+
+  /** Перерисовывает фон, если в лагере выбрана другая локация. */
+  private refreshEnvironment(levelIndex: number): void {
+    if (this.environment && this.environment.levelIndex === levelIndex) return;
+
+    this.environment?.destroy();
+    this.environment = drawCryptEnvironment(this, levelIndex);
+    this.cracks = this.environment.cracks;
+    this.torchLights = this.environment.torches;
+
+    // Тьма вырезает свет по факелам: после смены карты её нужно обновить.
+    if (this.darknessOverlay) {
+      this.renderDarkness();
+    }
   }
 
   private showStartScreen(): void {
@@ -2159,6 +2273,7 @@ export class GameScene extends Phaser.Scene {
 
     // Очищаем поле и ставим рыцаря в центр для красивого фона меню
     this.clearField();
+    this.refreshEnvironment(this.selectedLevel);
     this.resetPlayerPosition();
     this.player.setAlpha(1);
     this.invulnRing.setVisible(false);
@@ -2180,6 +2295,7 @@ export class GameScene extends Phaser.Scene {
         levels: LEVELS.map((level) => level.name),
         onChange: (index) => {
           this.selectedLevel = index;
+          this.refreshEnvironment(index);
         },
       }
     );
@@ -2229,6 +2345,7 @@ export class GameScene extends Phaser.Scene {
   /** Сбрасывает партию и запускает первую волну выбранной локации. */
   private beginRun(): void {
     this.levelIndex = this.selectedLevel;
+    this.refreshEnvironment(this.levelIndex);
     // Ежедневный набор действует только на этот забег; обычный старт его снимает.
     this.runDaily = this.pendingDailyRun;
     this.pendingDailyRun = null;

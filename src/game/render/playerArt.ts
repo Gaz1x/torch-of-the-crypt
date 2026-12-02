@@ -58,6 +58,9 @@ export interface PlayerVisual {
   shadow: Phaser.GameObjects.Ellipse;
   torchFlameOuter: Phaser.GameObjects.Arc;
   torchFlameCore: Phaser.GameObjects.Arc;
+  /** Руки: при ходьбе качаются в противофазе. */
+  armLeft: Phaser.GameObjects.Ellipse;
+  armRight: Phaser.GameObjects.Ellipse;
   /** Нужна ли анимация огня: превью в «Книге стража» стоит неподвижно. */
   animate: boolean;
 }
@@ -67,6 +70,8 @@ interface ModelBuild {
   objects: Phaser.GameObjects.GameObject[];
   torchFlameOuter: Phaser.GameObjects.Arc;
   torchFlameCore: Phaser.GameObjects.Arc;
+  armLeft: Phaser.GameObjects.Ellipse;
+  armRight: Phaser.GameObjects.Ellipse;
   /** Пламя и камень, которые мерцают. */
   flameTargets: Phaser.GameObjects.GameObject[];
   pulseTargets: Phaser.GameObjects.GameObject[];
@@ -274,6 +279,8 @@ function buildSteward(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: torch.targets,
@@ -403,6 +410,8 @@ function buildAsh(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: torch.targets,
@@ -529,6 +538,8 @@ function buildBrass(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: torch.targets,
@@ -669,6 +680,8 @@ function buildFrost(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: torch.targets,
@@ -797,6 +810,8 @@ function buildCrimson(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: torch.targets,
@@ -941,6 +956,8 @@ function buildFlame(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: torch.targets,
@@ -1072,6 +1089,8 @@ function buildCrystal(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: torch.targets,
@@ -1191,6 +1210,8 @@ function buildShade(scene: Phaser.Scene, palette: KnightPalette): ModelBuild {
 
   return {
     objects,
+    armLeft: leftArm,
+    armRight: rightArm,
     torchFlameOuter: torch.outer,
     torchFlameCore: torch.core,
     flameTargets: [...torch.targets, staffFlame],
@@ -1270,6 +1291,8 @@ export function applyPlayerPalette(visual: PlayerVisual, palette: KnightPalette)
   visual.figure.add(built.objects);
   visual.torchFlameOuter = built.torchFlameOuter;
   visual.torchFlameCore = built.torchFlameCore;
+  visual.armLeft = built.armLeft;
+  visual.armRight = built.armRight;
 
   if (visual.animate) {
     startModelTweens(scene, built);
@@ -1304,6 +1327,8 @@ export function createPlayer(
     shadow,
     torchFlameOuter: built.torchFlameOuter,
     torchFlameCore: built.torchFlameCore,
+    armLeft: built.armLeft,
+    armRight: built.armRight,
     animate,
   };
 }

@@ -564,15 +564,15 @@ export function spawnEmbers(
   parent: Phaser.GameObjects.Container,
   width: number,
   height: number,
-  count: number
+  count: number,
+  palette: readonly number[] = [0xf97316, 0xfbbf24, 0x9a3412, 0xfdba74]
 ): void {
-  const palette = [0xf97316, 0xfbbf24, 0x9a3412, 0xfdba74];
 
   for (let i = 0; i < count; i++) {
     const startX = Phaser.Math.Between(0, width);
     const startY = Phaser.Math.Between(0, height);
     const radius = Phaser.Math.FloatBetween(1, 2.6);
-    const color = Phaser.Utils.Array.GetRandom(palette);
+    const color = palette[Phaser.Math.Between(0, palette.length - 1)];
     const alpha = Phaser.Math.FloatBetween(0.15, 0.5);
 
     const ember = scene.add.circle(startX, startY, radius, color, alpha);

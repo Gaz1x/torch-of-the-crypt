@@ -288,18 +288,18 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
   ).setInteractive();
   modal.add(backdrop);
 
-  const panel = createPanel(scene, -400, -260, 800, 520, UI_COLORS.mana);
+  const panel = createPanel(scene, -420, -280, 840, 560, UI_COLORS.mana);
   modal.add(panel);
 
-  const title = scene.add.text(0, -220, 'ПАМЯТКА СТРАЖА', {
+  const title = scene.add.text(0, -244, 'ПАМЯТКА СТРАЖА', {
     fontFamily: UI_FONT.display,
-    fontSize: '28px',
+    fontSize: '26px',
     fontStyle: 'bold',
     color: '#dbeafe',
     letterSpacing: 1,
   }).setOrigin(0.5);
 
-  const divider = createDivider(scene, 0, -182, 520, UI_COLORS.mana);
+  const divider = createDivider(scene, 0, -210, 560, UI_COLORS.mana);
 
   const headers = (x: number, y: number, text: string): Phaser.GameObjects.Text =>
     scene.add.text(x, y, text, {
@@ -313,62 +313,85 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
   const body = (x: number, y: number, text: string): Phaser.GameObjects.Text =>
     scene.add.text(x, y, text, {
       fontFamily: UI_FONT.body,
-      fontSize: '14px',
+      fontSize: '12px',
       color: '#c3cedd',
-      lineSpacing: 7,
-      wordWrap: { width: 320 },
+      lineSpacing: 5,
+      wordWrap: { width: 330 },
     });
 
-  const leftX = -340;
+  const leftX = -380;
   const rightX = 20;
 
-  const leftControlsHeader = headers(leftX, -146, 'УПРАВЛЕНИЕ');
+  // Ряд 1: управление и свет.
+  const leftControlsHeader = headers(leftX, -184, 'УПРАВЛЕНИЕ');
   const leftControlsBody = body(
     leftX,
-    -118,
+    -160,
     isTouchUi()
-      ? 'Левая половина — стик движения\n' +
-          'Правая половина — стик прицела\n' +
-          'Верхняя полоса — панели и пауза\n' +
-          'Отпустите палец, чтобы остановиться'
+      ? 'Левая половина экрана — стик движения\n' +
+          'Правая половина — стик прицела и огня\n' +
+          'Верхняя кнопка HUD — пауза'
       : 'WASD или стрелки — движение\n' +
-          'Курсор мыши — направление взгляда\n' +
-          'ЛКМ или Пробел — выстрел (15 маны)\n' +
+          'Мышь — прицел, ЛКМ или Пробел — выстрел\n' +
           'ESC — пауза'
   );
 
-  const rightCombatHeader = headers(rightX, -146, 'БОЙ');
-  const rightCombatBody = body(
+  const rightLightHeader = headers(rightX, -184, 'СВЕТ И ФАЗЫ');
+  const rightLightBody = body(
     rightX,
-    -118,
-    'В круге света враги сильно замедляются\n' +
-      'Во тьме свет сужается, рыцарь медленнее\n' +
-      'Фазы сменяются по набранным очкам\n' +
-      'После урона — секунда неуязвимости'
+    -160,
+    'Светлый круг 200 px замедляет теней\n' +
+      'Во тьме свет 90 px и −15% скорости\n' +
+      'Факел гаснет на 25 очках, возвращается на 15'
   );
 
-  const midDivider = createDivider(scene, 0, -18, 620, UI_COLORS.mana);
+  const rowOneDivider = createDivider(scene, 0, -92, 660, UI_COLORS.mana);
 
-  const leftRunHeader = headers(leftX, 20, 'СПУСК');
+  // Ряд 2: бой и типы теней.
+  const leftCombatHeader = headers(leftX, -70, 'БОЙ И МАНА');
+  const leftCombatBody = body(
+    leftX,
+    -46,
+    '4 HP · выстрел 15 маны · перезарядка 0,42 с\n' +
+      'Мана восстанавливается на 4 в секунду\n' +
+      'После урона — 1 с неуязвимости\n' +
+      'Касание врага бьёт не чаще раза в 1,2 с'
+  );
+
+  const rightShadowsHeader = headers(rightX, -70, 'ТЕНИ');
+  const rightShadowsBody = body(
+    rightX,
+    -46,
+    'Плевуны, стражи, жрецы и жнецы бьют издалека\n' +
+      'Мученики и светоеды взрываются после фитиля\n' +
+      'Переписчики телепортируются, шлаковики льют лужи\n' +
+      'Элиты крепче, быстрее и дают больше наград'
+  );
+
+  const rowTwoDivider = createDivider(scene, 0, 30, 660, UI_COLORS.mana);
+
+  // Ряд 3: спуск и долгий прогресс.
+  const leftRunHeader = headers(leftX, 52, 'СПУСК И ДАРЫ');
   const leftRunBody = body(
     leftX,
-    46,
-    'Каждый спуск — три этажа по три волны\n' +
-      'После каждого этажа — выбор дара\n' +
-      'Между волнами: +1 HP и +25 маны'
+    76,
+    'Три этажа по три волны, затем босс локации\n' +
+      'Между волнами +1 HP и +25 маны\n' +
+      'После этажа — один из трёх даров\n' +
+      'Победа — ранг A, каждое испытание +1 ступень'
   );
 
-  const rightEchoHeader = headers(rightX, 20, 'ЭХО И ЛАГЕРЬ');
+  const rightEchoHeader = headers(rightX, 52, 'ЭХО, ЛАГЕРЬ И ПРОГРЕСС');
   const rightEchoBody = body(
     rightX,
-    46,
-    'Эхо за спуск: очки / 2 + 20 за босса\n' +
-      'Победа — полная награда, смерть — половина\n' +
-      'Эхо тратится на улучшения в лагере\n' +
-      'Победа открывает следующую локацию'
+    76,
+    'Эхо = (очки / 2 + 20 за босса) × множители\n' +
+      'Победа — полностью, смерть — половина\n' +
+      'Множители: локация, мастерство, «Щедрая тьма», «Спуск дня»\n' +
+      '5 улучшений · 24 достижения · 27 записей · ранги A–SSS+'
   );
 
-  const closeButton = createButton(scene, 0, 214, 220, 46, 'ЗАКРЫТЬ', {
+  const closeButton = createButton(scene, 0, 232, 220, 46, 'ЗАКРЫТЬ', {
     variant: 'secondary',
     onClick: () => close(),
     fontSize: 14,
@@ -379,9 +402,14 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
     divider,
     leftControlsHeader,
     leftControlsBody,
-    rightCombatHeader,
-    rightCombatBody,
-    midDivider,
+    rightLightHeader,
+    rightLightBody,
+    rowOneDivider,
+    leftCombatHeader,
+    leftCombatBody,
+    rightShadowsHeader,
+    rightShadowsBody,
+    rowTwoDivider,
     leftRunHeader,
     leftRunBody,
     rightEchoHeader,

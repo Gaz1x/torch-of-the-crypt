@@ -29,6 +29,8 @@ export interface EnemyEntity {
   specialTimer: number;
   /** Пауза перед следующим контактным уроном от этого врага. */
   contactCooldown: number;
+  /** Оглушение от «Вспышки факела»: пока > 0, враг не двигается и не атакует. */
+  stunTimer: number;
   state: EnemyState;
   stateTimer: number;
   chargeAngle: number;

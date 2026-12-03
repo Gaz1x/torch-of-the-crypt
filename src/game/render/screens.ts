@@ -30,6 +30,11 @@ import { GAME_CONFIG, type EnemyTypeKey } from '../core/gameConfig';
 import { BOSS_CONFIG, type BossTypeKey } from '../core/bosses';
 import { LEVELS } from '../core/waves';
 import {
+  GUARD_CLASS_ORDER,
+  GUARD_CLASSES,
+  type GuardClassKey,
+} from '../core/guardClasses';
+import {
   DAILY_ECHO_BONUS,
   formatDailyKey,
   getDailyKey,
@@ -201,6 +206,12 @@ export interface LevelSelectState {
   /** Названия всех локаций по порядку. */
   levels: string[];
   onChange: (index: number) => void;
+}
+
+/** Выбор класса стража перед спуском: живёт в GameScene, экран только рисует. */
+export interface ClassSelectState {
+  selected: GuardClassKey;
+  onChange: (key: GuardClassKey) => void;
 }
 
 /** Настройки живут в GameScene, экраны только показывают их и меняют. */
@@ -1899,7 +1910,8 @@ export function drawStartScreen(
   profileController: ProfileController,
   onStart: () => void,
   settingsController: SettingsController,
-  levelSelect: LevelSelectState
+  levelSelect: LevelSelectState,
+  classSelect: ClassSelectState
 ): void {
   const { width, height } = scene.scale;
   const screen = scene.add.container(0, 0);
@@ -1987,6 +1999,101 @@ export function drawStartScreen(
     },
   });
   screen.once('destroy', () => sloganTimer.remove());
+
+  // ------------------------------------------------------- КЛАСС СТРАЖА
+  // Три карточки под слоганом. Класс фиксируется при спуске, поэтому
+  // выбор живёт только в этой сессии и не пишется в профиль.
+  const classLabel = scene.add.text(70, 302, 'КЛАСС СТРАЖА', {
+    fontFamily: UI_FONT.body,
+    fontSize: '10px',
+    fontStyle: 'bold',
+    color: '#a8844c',
+    letterSpacing: 3,
+  });
+
+  let selectedClass = classSelect.selected;
+
+  interface ClassCardParts {
+    key: GuardClassKey;
+    bg: Phaser.GameObjects.Rectangle;
+    border: Phaser.GameObjects.Rectangle;
+    glow: Phaser.GameObjects.Arc;
+    icon: Phaser.GameObjects.Container;
+    name: Phaser.GameObjects.Text;
+    tagline: Phaser.GameObjects.Text;
+  }
+
+  const classCards: ClassCardParts[] = GUARD_CLASS_ORDER.map((key, i) => {
+    const config = GUARD_CLASSES[key];
+    const x = 70 + i * 140;
+    const y = 320;
+    const width = 128;
+    const height = 88;
+
+    const glow = scene.add.circle(x + width / 2, y + height / 2, 60, config.accent, 0.05);
+    const bg = scene.add
+      .rectangle(x, y, width, height, 0x0f1626, 0.98)
+      .setOrigin(0, 0);
+    const border = scene.add
+      .rectangle(x, y, width, height)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1.5, config.accent, 0.28);
+    const icon = createIcon(scene, x + width / 2, y + 27, config.icon, 22, config.accent);
+    const name = scene.add.text(x + width / 2, y + 52, config.name, {
+      fontFamily: UI_FONT.body,
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#8fa3ba',
+      letterSpacing: 1,
+    }).setOrigin(0.5);
+    const tagline = scene.add.text(x + width / 2, y + 68, config.tagline, {
+      fontFamily: UI_FONT.body,
+      fontSize: '7px',
+      fontStyle: 'bold',
+      color: '#64748b',
+      align: 'center',
+      wordWrap: { width: width - 12 },
+      lineSpacing: 1,
+    }).setOrigin(0.5, 0);
+
+    const hit = scene.add
+      .rectangle(x, y, width, height, 0x000000, 0)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    hit.on('pointerup', () => {
+      if (selectedClass === key) return;
+      selectedClass = key;
+      classSelect.onChange(key);
+      refreshClasses();
+    });
+    hit.on('pointerover', () => {
+      if (selectedClass !== key) border.setStrokeStyle(1.5, config.accent, 0.6);
+    });
+    hit.on('pointerout', () => {
+      if (selectedClass !== key) border.setStrokeStyle(1.5, config.accent, 0.28);
+    });
+
+    screen.add([glow, bg, border, icon, name, tagline, hit]);
+    return { key, bg, border, glow, icon, name, tagline };
+  });
+
+  function refreshClasses(): void {
+    for (const card of classCards) {
+      const config = GUARD_CLASSES[card.key];
+      const active = card.key === selectedClass;
+      card.bg.setFillStyle(active ? 0x1b2436 : 0x0f1626, 0.98);
+      card.border.setStrokeStyle(
+        active ? 2.5 : 1.5,
+        config.accent,
+        active ? 0.95 : 0.28
+      );
+      card.glow.setAlpha(active ? 0.16 : 0.05);
+      card.icon.setAlpha(active ? 1 : 0.6);
+      card.name.setColor(active ? '#f4ecd8' : '#8fa3ba');
+      card.tagline.setColor(active ? '#c3cedd' : '#64748b');
+    }
+  }
+  refreshClasses();
 
   // ------------------------------------------------------- КНОПКИ СПРАВА
   const menuX = 1000;
@@ -2345,6 +2452,7 @@ export function drawStartScreen(
     logoDivider,
     lore,
     sloganText,
+    classLabel,
     menuTitle,
     levelStrip,
     startButton.container,
@@ -2378,6 +2486,15 @@ export function drawStartScreen(
     masteryHint,
   ]);
 
+  // Версия в левом нижнем углу: одна строка, не мешает композиции.
+  const versionText = scene.add.text(24, height - 22, `v${__APP_VERSION__}`, {
+    fontFamily: UI_FONT.mono,
+    fontSize: '10px',
+    color: '#4b5a70',
+    letterSpacing: 1,
+  }).setOrigin(0, 1);
+  screen.add(versionText);
+
   const help = createHelpModal(scene, screen);
   const settingsModal = createSettingsModal(scene, screen, settingsController);
   const upgradesModal = createUpgradesModal(scene, screen, profileController, refreshStats);
@@ -2402,6 +2519,137 @@ export function drawStartScreen(
     yoyo: true,
     repeat: -1,
     ease: 'Sine.easeInOut',
+  });
+}
+
+// ============================================================================
+// ПЕРЕХОД МЕЖДУ ЛОКАЦИЯМИ
+// ============================================================================
+
+/**
+ * Короткий спуск перед началом забега: чёрный экран, шахта, рыцарь на канате
+ * и название локации. `onDone` вызывается после того, как оверлей погас, —
+ * карта пересобирается уже под ним, а волна стартует с обычной задержкой.
+ */
+export function playLocationTransition(
+  scene: Phaser.Scene,
+  overlay: Phaser.GameObjects.Container,
+  levelIndex: number,
+  onDone: () => void
+): void {
+  const { width, height } = scene.scale;
+  const reduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duration = reduced ? 380 : 1650;
+
+  const root = scene.add.container(0, 0);
+  overlay.add(root);
+
+  const black = scene.add
+    .rectangle(0, 0, width, height, 0x05070c, 1)
+    .setOrigin(0, 0);
+  root.add(black);
+
+  // Шахта: две тусклые направляющие и поперечные перекладины.
+  const shaft = scene.add.graphics();
+  shaft.lineStyle(2, 0x1e293b, 0.9);
+  shaft.lineBetween(width * 0.36, 0, width * 0.36, height);
+  shaft.lineBetween(width * 0.64, 0, width * 0.64, height);
+  for (let y = 46; y < height; y += 96) {
+    shaft.lineBetween(width * 0.36, y, width * 0.64, y);
+  }
+  root.add(shaft);
+
+  const roman = LEVEL_ROMAN[levelIndex] ?? `${levelIndex + 1}`;
+  const levelName = LEVELS[levelIndex]?.name ?? '';
+
+  // Крупный римский номер — еле заметный фон для названия.
+  const bigRoman = scene.add
+    .text(width / 2, height * 0.44, roman, {
+      fontFamily: UI_FONT.display,
+      fontSize: '160px',
+      fontStyle: 'bold',
+      color: '#0f1626',
+    })
+    .setOrigin(0.5);
+  root.add(bigRoman);
+
+  const caption = scene.add
+    .text(width / 2, height * 0.44 - 64, 'СПУСК', {
+      fontFamily: UI_FONT.body,
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#a8844c',
+      letterSpacing: 6,
+    })
+    .setOrigin(0.5)
+    .setAlpha(0);
+  const title = scene.add
+    .text(width / 2, height * 0.44 + 66, levelName.toUpperCase(), {
+      fontFamily: UI_FONT.display,
+      fontSize: '26px',
+      fontStyle: 'bold',
+      color: '#f4ecd8',
+    })
+    .setOrigin(0.5)
+    .setAlpha(0);
+  root.add([caption, title]);
+
+  // Рыцарь на канате: простой силуэт с факелом, опускается вниз.
+  const climber = scene.add.container(width / 2, -40);
+  const rope = scene.add
+    .rectangle(0, -1200, 2, 1200, 0x3f4a5c, 0.85)
+    .setOrigin(0.5, 0);
+  const body = scene.add.rectangle(0, 0, 18, 30, 0x2b3648);
+  const head = scene.add.circle(0, -22, 9, 0x3b4a60);
+  const torchGlow = scene.add.circle(14, -6, 10, 0xfbbf24, 0.18);
+  const torchFlame = scene.add.circle(14, -6, 4, 0xfbbf24);
+  climber.add([rope, body, head, torchGlow, torchFlame]);
+  root.add(climber);
+
+  let finished = false;
+  const finish = (): void => {
+    if (finished) return;
+    finished = true;
+    scene.tweens.killTweensOf([climber, caption, title]);
+    scene.tweens.add({
+      targets: root,
+      alpha: 0,
+      duration: reduced ? 120 : 320,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        root.destroy();
+        onDone();
+      },
+    });
+  };
+
+  // Клик в любом месте пропускает спуск.
+  black.setInteractive({ useHandCursor: true });
+  black.on('pointerup', finish);
+
+  scene.tweens.add({
+    targets: caption,
+    alpha: 1,
+    duration: 420,
+    delay: duration * 0.22,
+    ease: 'Quad.easeOut',
+  });
+  scene.tweens.add({
+    targets: title,
+    alpha: 1,
+    duration: 520,
+    delay: duration * 0.28,
+    ease: 'Quad.easeOut',
+  });
+  scene.tweens.add({
+    targets: climber,
+    y: height * 0.62,
+    duration,
+    ease: 'Sine.easeInOut',
+    onComplete: finish,
   });
 }
 

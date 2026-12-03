@@ -22,6 +22,11 @@ import { startAttempt, track } from './core/analytics';
 import { evaluateAchievements } from './core/achievements';
 import { getPalette } from './core/cosmetics';
 import {
+  DEFAULT_GUARD_CLASS,
+  GUARD_CLASSES,
+  type GuardClassKey,
+} from './core/guardClasses';
+import {
   getUpgradeBonuses,
   type UpgradeKey,
 } from './core/upgrades';
@@ -45,6 +50,7 @@ import {
   createDamageEffect,
   createDeathEffect,
   createExplosionEffect,
+  createFlashEffect,
   createHitSpark,
   createShotFlash,
   showFloatingText,
@@ -64,6 +70,7 @@ import {
   drawStartScreen,
   drawVictoryScreen,
   isTouchUi,
+  playLocationTransition,
   showBoonChoice,
   type GameOverStats,
   type ProfileController,
@@ -133,6 +140,10 @@ export class GameScene extends Phaser.Scene {
   private hp: number = GAME_CONFIG.PLAYER.MAX_HP;
   private mana: number = GAME_CONFIG.COMBAT.START_MANA;
   private invulnTimer = 0;
+  /** Заряд «Вспышки факела»: 0..MAX_CHARGE, копится убийствами. */
+  private flashCharge = 0;
+  /** Остаток активной вспышки: пока > 0, свет расширен. */
+  private flashTimer = 0;
   /** Часы анимации фигуры и таймер пыли шагов. */
   private figureAnimTime = 0;
   private stepDustTimer = 0;
@@ -148,6 +159,10 @@ export class GameScene extends Phaser.Scene {
   private cooldownMultiplier = 1;
   /** Множитель восстановления маны из улучшения «Поток эфира». */
   private manaRegenMultiplier = 1;
+  /** Класс, выбранный в лагере для следующего спуска. */
+  private selectedClass: GuardClassKey = DEFAULT_GUARD_CLASS;
+  /** Класс текущего забега: фиксируется в beginRun и не меняется в бою. */
+  private runClass: GuardClassKey = DEFAULT_GUARD_CLASS;
   /** Поправки включённых испытаний: свет, фазы, волны и итоговые очки. */
   private trialEffects: TrialEffects = getTrialEffects(new Set());
   /** Защита от повторной записи одного и того же забега. */
@@ -338,6 +353,7 @@ export class GameScene extends Phaser.Scene {
     this.hud = createHud(this, {
       touch: this.isTouchDevice,
       onPause: () => this.togglePause(),
+      onFlash: () => this.tryActivateFlash(),
     });
     this.uiOverlay = this.add.container(0, 0).setDepth(40);
     this.lowHpVignette = createVignette(
@@ -430,14 +446,22 @@ export class GameScene extends Phaser.Scene {
     const bonuses = getUpgradeBonuses(this.profile.upgrades);
     const mastery = getMastery(this.profile.levelStats[this.levelIndex]?.victories ?? 0);
     const trials = getTrialEffects(new Set(this.getRunTrials()));
+    const guardClass = GUARD_CLASSES[this.runClass];
     this.trialEffects = trials;
 
-    // «Стеклянный страж» отменяет любые бонусы здоровья.
-    this.maxHp = trials.maxHpOverride ?? GAME_CONFIG.PLAYER.MAX_HP + mastery.hpBonus;
+    // «Стеклянный страж» отменяет любые бонусы здоровья, включая класс.
+    this.maxHp =
+      trials.maxHpOverride ??
+      Math.max(
+        1,
+        GAME_CONFIG.PLAYER.MAX_HP + mastery.hpBonus + guardClass.hpBonus
+      );
     this.startMana = GAME_CONFIG.COMBAT.START_MANA + bonuses.startManaBonus;
-    this.lightMultiplier = bonuses.lightMultiplier * trials.lightMultiplier;
-    this.cooldownMultiplier = bonuses.cooldownMultiplier;
-    this.manaRegenMultiplier = bonuses.manaRegenMultiplier;
+    this.lightMultiplier =
+      bonuses.lightMultiplier * trials.lightMultiplier * guardClass.lightMultiplier;
+    this.cooldownMultiplier = bonuses.cooldownMultiplier * guardClass.cooldownMultiplier;
+    this.manaRegenMultiplier =
+      bonuses.manaRegenMultiplier * guardClass.manaRegenMultiplier;
   }
 
   /** Дары не могут поднять максимум выше «Стеклянного стража». */
@@ -499,6 +523,7 @@ export class GameScene extends Phaser.Scene {
     this.survivalTime += dt;
     this.checkPhaseChange();
     this.updateInvulnerability(time, dt);
+    this.updateTorchFlash(dt);
     this.updateTorchDrain(dt);
     this.updateHazardTimers(dt);
 
@@ -511,6 +536,7 @@ export class GameScene extends Phaser.Scene {
     );
 
     this.handlePlayerMovement(dt);
+    this.updateParallax();
     this.handleShooting(dt);
     this.updateWaves(dt);
     this.updateProjectiles(dt);
@@ -577,6 +603,69 @@ export class GameScene extends Phaser.Scene {
     if (Math.abs(radius - this.currentLightRadius) < 0.5) return;
     this.currentLightRadius = radius;
     this.ambientGlow.setDisplaySize(radius * 2.2, radius * 2.2);
+  }
+
+  // ---------------------------------------------------- ВСПЫШКА ФАКЕЛА
+
+  /** Тикает активную вспышку и возвращает обычный свет, когда она гаснет. */
+  private updateTorchFlash(dt: number): void {
+    if (this.flashTimer <= 0) return;
+
+    this.flashTimer = Math.max(0, this.flashTimer - dt);
+    if (this.flashTimer === 0) {
+      this.applyCurrentPhase();
+    }
+  }
+
+  /**
+   * Q: если шкала полна, свет расширяется, тени отлетают и замирают.
+   * Урон не наносится — это защитный инструмент, а не ещё один выстрел.
+   */
+  private tryActivateFlash(): void {
+    const { MAX_CHARGE } = GAME_CONFIG.TORCH_FLASH;
+
+    if (this.gameState !== 'PLAYING' || this.flashTimer > 0) return;
+    if (this.flashCharge < MAX_CHARGE) return;
+
+    this.flashCharge = 0;
+    this.flashTimer = GAME_CONFIG.TORCH_FLASH.DURATION;
+    // Вспышка разгоняет тьму, которую наслал босс.
+    this.torchDrainTimer = 0;
+    this.applyCurrentPhase();
+
+    createFlashEffect(this, this.playerX, this.playerY);
+    this.pushEnemiesFromFlash();
+  }
+
+  /** Толчок и оглушение врагов в радиусе вспышки. */
+  private pushEnemiesFromFlash(): void {
+    const {
+      RADIUS,
+      KNOCKBACK,
+      BOSS_KNOCKBACK,
+      STUN,
+      BOSS_STUN,
+    } = GAME_CONFIG.TORCH_FLASH;
+    const { WIDTH, HEIGHT, PADDING } = GAME_CONFIG.WORLD;
+
+    for (const e of this.enemies) {
+      const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y);
+      if (dist > RADIUS) continue;
+
+      const angle = Phaser.Math.Angle.Between(this.playerX, this.playerY, e.x, e.y);
+      const push = e.isBoss ? BOSS_KNOCKBACK : KNOCKBACK;
+
+      e.x = Phaser.Math.Clamp(e.x + Math.cos(angle) * push, PADDING, WIDTH - PADDING);
+      e.y = Phaser.Math.Clamp(e.y + Math.sin(angle) * push, PADDING, HEIGHT - PADDING);
+      e.container.setPosition(e.x, e.y);
+      e.stunTimer = Math.max(e.stunTimer, e.isBoss ? BOSS_STUN : STUN);
+
+      // Подготовленный залп или рывок сбрасывается: вспышка должна спасать.
+      if (e.state === 'WINDUP') {
+        e.state = 'CHASE';
+        e.stateTimer = 0;
+      }
+    }
   }
 
   private renderDarkness(): void {
@@ -698,6 +787,9 @@ export class GameScene extends Phaser.Scene {
       // ESC переключает паузу. Phaser не шлёт keydown-ESC на автоповтор,
       // пока объект клавиши есть в addKeys, поэтому хватает одного слушателя.
       this.input.keyboard.on('keydown-ESC', () => this.togglePause());
+      // Q — «Вспышка факела». Слушатель висит всегда, но срабатывает
+      // только в бою и при полной шкале (см. tryActivateFlash).
+      this.input.keyboard.on('keydown-Q', () => this.tryActivateFlash());
     }
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -845,11 +937,13 @@ export class GameScene extends Phaser.Scene {
       : 1;
     // Лужа шлаковика и ледяной снаряд жнеца замедляют рыцаря.
     const hazardSlow = this.playerSlowTimer > 0 ? GAME_CONFIG.HAZARDS.SLOW_FACTOR : 1;
+    const classSpeed = GUARD_CLASSES[this.runClass].speedMultiplier;
     const speed =
       GAME_CONFIG.PLAYER.SPEED *
       PHASES[this.currentPhase].playerSpeedFactor *
       boonSpeed *
-      hazardSlow;
+      hazardSlow *
+      classSpeed;
 
     this.playerX = Phaser.Math.Clamp(this.playerX + vx * speed * dt, PADDING, WIDTH - PADDING);
     this.playerY = Phaser.Math.Clamp(this.playerY + vy * speed * dt, PADDING, HEIGHT - PADDING);
@@ -868,6 +962,19 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.player.setRotation(this.aimAngle);
+  }
+
+  /**
+   * Многослойная глубина: туман и передняя пыль смещаются вслед за игроком.
+   * Смещение ограничено, чтобы на краях арены не появлялись швы.
+   */
+  private updateParallax(): void {
+    const { WIDTH } = GAME_CONFIG.WORLD;
+    const offset = this.playerX - WIDTH / 2;
+
+    for (const layer of this.environment.parallax) {
+      layer.container.x = Phaser.Math.Clamp(offset * layer.factor, -14, 14);
+    }
   }
 
   /**
@@ -1071,6 +1178,7 @@ export class GameScene extends Phaser.Scene {
       pierce: this.boons.has('PIERCE') ? 1 : 0,
       damage:
         GAME_CONFIG.COMBAT.PROJECTILE_DAMAGE +
+        GUARD_CLASSES[this.runClass].damageBonus +
         (this.boons.has('HOT_SHOT') ? BOON_EFFECTS.HOT_SHOT_DAMAGE : 0),
     });
   }
@@ -1424,6 +1532,7 @@ export class GameScene extends Phaser.Scene {
       attackTimer: cfg.attackCooldown ?? 0,
       specialTimer: cfg.blinkInterval ?? 0,
       contactCooldown: 0,
+      stunTimer: 0,
       state: 'CHASE',
       stateTimer: 0,
       chargeAngle: 0,
@@ -1460,6 +1569,7 @@ export class GameScene extends Phaser.Scene {
       attackTimer: 2.5,
       specialTimer: 4.5,
       contactCooldown: 0,
+      stunTimer: 0,
       state: 'CHASE',
       stateTimer: 0,
       chargeAngle: 0,
@@ -1483,9 +1593,19 @@ export class GameScene extends Phaser.Scene {
       e.contactCooldown = Math.max(0, e.contactCooldown - dt);
       this.updateEnemyVisual(e, dist, time);
 
+      // «Вспышка факела»: оглушённый враг замирает, но остаётся уязвимым.
+      // Попадания снарядов ниже обрабатываются всегда, поэтому оглушение
+      // не превращает тень в неуязвимую.
+      const stunned = e.stunTimer > 0;
+      if (stunned) {
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+      }
+
       let removed = false;
 
-      if (e.behavior === 'CHASER') {
+      if (stunned) {
+        // Движение и атаки пропускаем, но визуал и попадания работают.
+      } else if (e.behavior === 'CHASER') {
         removed = this.updateChaserEnemy(e, dt, dist, angle, i, time);
       } else if (e.behavior === 'RANGED') {
         removed = this.updateRangedEnemy(e, dt, dist, angle);
@@ -2056,7 +2176,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private killEnemy(e: EnemyEntity, index: number, rewards: boolean): void {
-    createDeathEffect(this, e.x, e.y, e.config.strokeColor);
+    const deathIntensity = e.isBoss ? 2 : e.config.elite ? 1.5 : 1;
+    createDeathEffect(this, e.x, e.y, e.config.strokeColor, deathIntensity);
 
     // Шлаковик оставляет после себя замедляющую лужу.
     if (rewards && e.config.deathPool) {
@@ -2068,6 +2189,16 @@ export class GameScene extends Phaser.Scene {
       this.score += e.config.scoreValue;
       this.killsCount++;
       this.runKills[e.type] = (this.runKills[e.type] ?? 0) + 1;
+
+      // Убийства заряжают «Вспышку факела».
+      const flash = GAME_CONFIG.TORCH_FLASH;
+      const chargeGain = e.isBoss
+        ? flash.CHARGE_PER_BOSS
+        : e.config.elite
+          ? flash.CHARGE_PER_ELITE
+          : flash.CHARGE_PER_KILL;
+      this.flashCharge = Math.min(flash.MAX_CHARGE, this.flashCharge + chargeGain);
+
       if (e.isBoss) {
         this.bossesKilled++;
       }
@@ -2178,6 +2309,7 @@ export class GameScene extends Phaser.Scene {
       phaseProgress: phase.progress,
       phasePointsToNext: phase.pointsToNext,
       phaseNext: phase.next,
+      flashCharge: this.flashCharge,
       boss: bossEntity
         ? {
             name: bossEntity.config.name,
@@ -2277,6 +2409,8 @@ export class GameScene extends Phaser.Scene {
     this.clearField();
     this.refreshEnvironment(this.selectedLevel);
     this.resetPlayerPosition();
+    // Слои глубины возвращаем в исходное положение: в лагере рыцарь в центре.
+    this.updateParallax();
     this.player.setAlpha(1);
     this.invulnRing.setVisible(false);
 
@@ -2298,6 +2432,12 @@ export class GameScene extends Phaser.Scene {
         onChange: (index) => {
           this.selectedLevel = index;
           this.refreshEnvironment(index);
+        },
+      },
+      {
+        selected: this.selectedClass,
+        onChange: (key) => {
+          this.selectedClass = key;
         },
       }
     );
@@ -2337,9 +2477,13 @@ export class GameScene extends Phaser.Scene {
       duration: 340,
       ease: 'Quad.easeIn',
       onComplete: () => {
-        this.startingRun = false;
         this.uiOverlay.setAlpha(1);
-        this.beginRun();
+        // Меню больше не нужно: под переходом остаётся только арена.
+        this.uiOverlay.removeAll(true);
+        playLocationTransition(this, this.uiOverlay, this.selectedLevel, () => {
+          this.startingRun = false;
+          this.beginRun();
+        });
       },
     });
   }
@@ -2347,6 +2491,8 @@ export class GameScene extends Phaser.Scene {
   /** Сбрасывает партию и запускает первую волну выбранной локации. */
   private beginRun(): void {
     this.levelIndex = this.selectedLevel;
+    // Класс фиксируется на весь забег: смена карточки в лагере не влияет на бой.
+    this.runClass = this.selectedClass;
     this.refreshEnvironment(this.levelIndex);
     // Ежедневный набор действует только на этот забег; обычный старт его снимает.
     this.runDaily = this.pendingDailyRun;
@@ -2389,6 +2535,8 @@ export class GameScene extends Phaser.Scene {
     this.hp = this.maxHp;
     this.mana = this.startMana;
     this.invulnTimer = 0;
+    this.flashCharge = 0;
+    this.flashTimer = 0;
     this.runRecorded = false;
     this.player.setAlpha(1);
     this.invulnRing.setVisible(false);
@@ -2665,12 +2813,16 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
-    baseRadius *= this.lightMultiplier * clearSight;
+    const flashMultiplier =
+      this.flashTimer > 0 ? GAME_CONFIG.TORCH_FLASH.LIGHT_MULTIPLIER : 1;
+    baseRadius *= this.lightMultiplier * clearSight * flashMultiplier;
 
     const drainRadius = this.getActiveDrainRadius();
-    let radius = this.torchDrainTimer > 0 && drainRadius !== null
-      ? Math.min(baseRadius, drainRadius)
-      : baseRadius;
+    // Во время вспышки факел не даёт себя погасить.
+    let radius =
+      this.flashTimer <= 0 && this.torchDrainTimer > 0 && drainRadius !== null
+        ? Math.min(baseRadius, drainRadius)
+        : baseRadius;
 
     // Взрыв светоеда на несколько секунд сужает свет вокруг игрока.
     if (this.lightShrinkTimer > 0) {

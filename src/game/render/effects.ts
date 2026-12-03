@@ -72,13 +72,28 @@ export function createShotFlash(scene: Phaser.Scene, x: number, y: number): void
   });
 }
 
-export function createDeathEffect(scene: Phaser.Scene, x: number, y: number, color: number): void {
+/**
+ * Смерть врага: дым, искры, угли и короткое расходящееся кольцо.
+ * `intensity` повышает плотность частиц для элит (1.5) и боссов (2),
+ * но базовый набор намеренно скромный, чтобы волна теней не забивала экран.
+ */
+export function createDeathEffect(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  color: number,
+  intensity = 1
+): void {
+  const smokeCount = Math.round(2 * intensity);
+  const sparkCount = Math.round(5 * intensity);
+  const emberCount = Math.round(2 * intensity);
+
   // Дым расходится медленнее искр и даёт объём.
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < smokeCount; i++) {
     const smoke = scene.add.circle(
       x + Phaser.Math.Between(-8, 8),
       y + Phaser.Math.Between(-8, 8),
-      Phaser.Math.Between(6, 10),
+      Phaser.Math.Between(6, 10) * intensity,
       0x1e293b,
       0.32
     ).setDepth(21);
@@ -93,10 +108,12 @@ export function createDeathEffect(scene: Phaser.Scene, x: number, y: number, col
     });
   }
 
-  for (let i = 0; i < 8; i++) {
-    const p = scene.add.circle(x, y, Phaser.Math.Between(3, 7), color).setDepth(22);
-    const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
-    const dist = Phaser.Math.Between(18, 42);
+  for (let i = 0; i < sparkCount; i++) {
+    const p = scene.add
+      .circle(x, y, Phaser.Math.Between(3, 7) * intensity, color)
+      .setDepth(22);
+    const angle = (Math.PI * 2 * i) / sparkCount + Math.random() * 0.4;
+    const dist = Phaser.Math.Between(18, 42) * intensity;
     scene.tweens.add({
       targets: p,
       x: x + Math.cos(angle) * dist,
@@ -109,7 +126,7 @@ export function createDeathEffect(scene: Phaser.Scene, x: number, y: number, col
   }
 
   // Угли уходят вверх, как в лагере.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < emberCount; i++) {
     const ember = scene.add.circle(
       x + Phaser.Math.Between(-10, 10),
       y + Phaser.Math.Between(-6, 6),
@@ -125,6 +142,80 @@ export function createDeathEffect(scene: Phaser.Scene, x: number, y: number, col
       alpha: 0,
       duration: 520,
       onComplete: () => ember.destroy(),
+    });
+  }
+
+  // Кольцо обозначает момент смерти и не перегружает сцену.
+  const ring = scene.add
+    .circle(x, y, 10)
+    .setStrokeStyle(2, color, 0.8)
+    .setDepth(22);
+  scene.tweens.add({
+    targets: ring,
+    scale: 2.4 + intensity,
+    alpha: 0,
+    duration: 300,
+    ease: 'Quad.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+}
+
+/**
+ * «Вспышка факела»: золотое кольцо расходится от игрока и коротко
+ * подсвечивает экран. Урона нет — эффект только показывает границу толчка.
+ */
+export function createFlashEffect(scene: Phaser.Scene, x: number, y: number): void {
+  const { width, height } = scene.scale;
+
+  const glow = scene.add
+    .rectangle(width / 2, height / 2, width, height, 0xfef3c7, 0.16)
+    .setDepth(23.5);
+  scene.tweens.add({
+    targets: glow,
+    alpha: 0,
+    duration: 220,
+    ease: 'Quad.easeOut',
+    onComplete: () => glow.destroy(),
+  });
+
+  const ring = scene.add
+    .circle(x, y, 44)
+    .setStrokeStyle(6, 0xfde68a, 0.9)
+    .setDepth(24);
+  scene.tweens.add({
+    targets: ring,
+    scale: 5.4,
+    alpha: 0,
+    duration: 460,
+    ease: 'Quad.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+
+  const innerRing = scene.add
+    .circle(x, y, 26)
+    .setStrokeStyle(2.5, 0xffffff, 0.85)
+    .setDepth(24);
+  scene.tweens.add({
+    targets: innerRing,
+    scale: 7,
+    alpha: 0,
+    duration: 360,
+    ease: 'Cubic.easeOut',
+    onComplete: () => innerRing.destroy(),
+  });
+
+  // Немного золотых искр, чтобы вспышка читалась и в светлой фазе.
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI * 2 * i) / 6 + Math.random() * 0.3;
+    const spark = scene.add.circle(x, y, 2.4, 0xfbbf24, 0.95).setDepth(24);
+    scene.tweens.add({
+      targets: spark,
+      x: x + Math.cos(angle) * Phaser.Math.Between(70, 110),
+      y: y + Math.sin(angle) * Phaser.Math.Between(70, 110),
+      alpha: 0,
+      duration: 300,
+      ease: 'Quad.easeOut',
+      onComplete: () => spark.destroy(),
     });
   }
 }

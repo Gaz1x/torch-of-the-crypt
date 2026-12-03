@@ -21,10 +21,19 @@ export interface WorldLayout {
   torches: WorldCrack[];
 }
 
+/** Слой фона, который слегка смещается вслед за игроком. */
+export interface WorldParallaxLayer {
+  container: Phaser.GameObjects.Container;
+  /** Смещение в пикселях на каждый пиксель отклонения игрока от центра. */
+  factor: number;
+}
+
 /** Отрисованный фон локации вместе со способом его убрать. */
 export interface WorldEnvironment extends WorldLayout {
   /** Индекс темы: по нему сцена понимает, нужна ли перерисовка. */
   levelIndex: number;
+  /** Слои глубины: туман и передняя пыль. */
+  parallax: WorldParallaxLayer[];
   destroy: () => void;
 }
 
@@ -338,7 +347,22 @@ export function drawCryptEnvironment(scene: Phaser.Scene, levelIndex = 0): World
 
   const torches = createWallTorches(scene, WIDTH, HEIGHT, theme, roots);
 
-  roots.push(...createFog(scene, WIDTH, HEIGHT, theme));
+  const fog = createFog(scene, WIDTH, HEIGHT, theme);
+  // Туман разнесён на два слоя: дальний движется еле заметно, ближний —
+  // чуть сильнее. Вместе с передней пылью это даёт ощущение глубины.
+  const farFog = scene.add.container(0, 0).setDepth(2);
+  farFog.add(fog[1]);
+  const nearFog = scene.add.container(0, 0).setDepth(2);
+  nearFog.add([fog[0], fog[2]]);
+  roots.push(farFog, nearFog);
+
+  const foregroundDust = createForegroundDust(
+    scene,
+    WIDTH,
+    HEIGHT,
+    theme.ember[0] ?? theme.torch.core
+  );
+  roots.push(foregroundDust);
 
   const embers = scene.add.container(0, 0).setDepth(3);
   spawnEmbers(scene, embers, WIDTH, HEIGHT, 26, theme.ember);
@@ -350,6 +374,12 @@ export function drawCryptEnvironment(scene: Phaser.Scene, levelIndex = 0): World
     cracks,
     torches,
     levelIndex: getMapIndex(levelIndex),
+    parallax: [
+      { container: farFog, factor: 0.02 },
+      { container: nearFog, factor: 0.05 },
+      // Пыль летит навстречу: знак минус даёт противофазу.
+      { container: foregroundDust, factor: -0.035 },
+    ],
     destroy: () => {
       for (const root of roots) {
         killTweensDeep(scene, root);
@@ -1232,6 +1262,45 @@ function createFog(
   });
 
   return [fogA, fogB, fogC];
+}
+
+/**
+ * Передняя пыль: редкие мягкие точки на глубине 21, уже над тьмой.
+ * При движении игрока слой смещается в противоположную сторону и даёт
+ * ощущение объёма, не ломая игровую плоскость пола.
+ */
+function createForegroundDust(
+  scene: Phaser.Scene,
+  width: number,
+  height: number,
+  color: number
+): Phaser.GameObjects.Container {
+  const container = scene.add.container(0, 0).setDepth(21);
+
+  for (let i = 0; i < 10; i++) {
+    const dust = scene.add.circle(
+      Phaser.Math.Between(40, width - 40),
+      Phaser.Math.Between(60, height - 40),
+      Phaser.Math.FloatBetween(1.5, 3.5),
+      color,
+      0.16
+    );
+
+    scene.tweens.add({
+      targets: dust,
+      x: dust.x + Phaser.Math.Between(-18, 18),
+      y: dust.y - Phaser.Math.Between(20, 46),
+      alpha: 0.04,
+      duration: Phaser.Math.Between(4200, 8200),
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    container.add(dust);
+  }
+
+  return container;
 }
 
 // ----------------------------------------------------------------------------

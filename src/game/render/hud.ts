@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_CONFIG } from '../core/gameConfig';
+import { MAX_CLASS_HP_BONUS } from '../core/guardClasses';
 import type { PhaseKey } from '../core/phases';
 import { BOON_EFFECTS } from '../core/boons';
 import { MASTERY_VALUES } from '../core/mastery';
@@ -51,6 +52,8 @@ export interface HudStats {
   phaseProgress: number;
   phasePointsToNext: number;
   phaseNext: PhaseKey;
+  /** Заряд «Вспышки факела»: 0..MAX_CHARGE. */
+  flashCharge: number;
   boss: BossHudStats | null;
   /** Время кадра в секундах — для плавного «призрачного» урона босса. */
   dt: number;
@@ -62,6 +65,8 @@ export interface HudOptions {
   touch?: boolean;
   /** Кнопка паузы нужна там, где нет клавиши ESC. */
   onPause?: () => void;
+  /** Тап по кольцу вспышки — то же, что Q на клавиатуре. */
+  onFlash?: () => void;
 }
 
 export interface HudParts {
@@ -86,6 +91,9 @@ export interface HudParts {
   phaseRing: Phaser.GameObjects.Arc;
   phaseGlow: Phaser.GameObjects.Arc;
   phaseIcon: Phaser.GameObjects.Container;
+  flashArc: Phaser.GameObjects.Graphics;
+  flashGlow: Phaser.GameObjects.Arc;
+  flashIcon: Phaser.GameObjects.Container;
   bossBarContainer: Phaser.GameObjects.Container;
   bossBarFill: Phaser.GameObjects.Rectangle;
   bossBarGhost: Phaser.GameObjects.Rectangle;
@@ -100,6 +108,8 @@ export interface HudParts {
 const LEFT_PANEL = { x: 16, y: 14, width: 372, height: 132 };
 const RIGHT_PANEL = { x: 892, y: 14, width: 372, height: 132 };
 const PHASE_PANEL = { x: 520, y: 14, width: 240, height: 84 };
+/** Кольцо «Вспышки факела» в свободном зазоре между панелями. */
+export const FLASH_BUTTON = { x: 454, y: 80, radius: 30 };
 
 const HP_BAR = {
   x: 96,
@@ -107,10 +117,11 @@ const HP_BAR = {
   width: 260,
   height: 24,
   gap: 4,
-  /** Запасной максимум: база, мастерство и дары, которые поднимают HP. */
+  /** Запасной максимум: база, мастерство, класс и дары, которые поднимают HP. */
   count:
     GAME_CONFIG.PLAYER.MAX_HP +
     MASTERY_VALUES.HP_BONUS +
+    MAX_CLASS_HP_BONUS +
     BOON_EFFECTS.VITALITY_HP +
     BOON_EFFECTS.CRYPT_HEART_HP,
 };
@@ -409,6 +420,49 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     phaseBarFill,
   ]);
 
+  // -------------------------------------------------------- ВСПЫШКА ФАКЕЛА
+  // Кольцо заряда в зазоре между «Стражем» и «Факелом». Заполняется
+  // убийствами, по готовности загорается; Q или тап активируют.
+  const flashGlow = scene.add
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, FLASH_BUTTON.radius, UI_COLORS.brass, 0.06);
+  const flashBg = scene.add
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 24, 0x0c1422, 1)
+    .setStrokeStyle(1.5, UI_COLORS.brass, 0.9);
+  const flashTrack = scene.add
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 24)
+    .setStrokeStyle(3, 0x334155, 0.8);
+  const flashArc = scene.add.graphics();
+  const flashIcon = createIcon(
+    scene,
+    FLASH_BUTTON.x,
+    FLASH_BUTTON.y - 3,
+    'flame',
+    18,
+    UI_COLORS.emberBright
+  );
+  const flashKeyText = scene.add.text(FLASH_BUTTON.x, FLASH_BUTTON.y + 15, 'Q', {
+    fontFamily: UI_FONT.body,
+    fontSize: font(8),
+    fontStyle: 'bold',
+    color: '#f0c674',
+    letterSpacing: 1,
+  }).setOrigin(0.5);
+
+  const flashHit = scene.add
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, FLASH_BUTTON.radius, 0x000000, 0)
+    .setInteractive({ useHandCursor: true });
+  flashHit.on('pointerup', () => options.onFlash?.());
+
+  container.add([
+    flashGlow,
+    flashBg,
+    flashTrack,
+    flashArc,
+    flashIcon,
+    flashKeyText,
+    flashHit,
+  ]);
+
   // ------------------------------------------------------------ ПОЛОСА БОССА
   const bossBarContainer = scene.add.container(640, 106).setVisible(false);
 
@@ -491,6 +545,9 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     phaseRing,
     phaseGlow,
     phaseIcon,
+    flashArc,
+    flashGlow,
+    flashIcon,
     bossBarContainer,
     bossBarFill,
     bossBarGhost,
@@ -580,6 +637,36 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
   parts.phaseRing.setStrokeStyle(2, phaseColor, 0.9);
   parts.phaseGlow.setFillStyle(phaseColor, isLight ? 0.12 : 0.16);
   parts.phaseIcon.setAlpha(isLight ? 1 : 0.55);
+
+  // --- Вспышка факела ---
+  const flashRatio = Phaser.Math.Clamp(
+    stats.flashCharge / GAME_CONFIG.TORCH_FLASH.MAX_CHARGE,
+    0,
+    1
+  );
+  const flashReady = flashRatio >= 1;
+  const flashColor = flashReady ? UI_COLORS.emberBright : UI_COLORS.manaDeep;
+
+  parts.flashArc.clear();
+  if (flashRatio > 0) {
+    parts.flashArc.lineStyle(4, flashColor, 0.95);
+    parts.flashArc.beginPath();
+    parts.flashArc.arc(
+      FLASH_BUTTON.x,
+      FLASH_BUTTON.y,
+      24,
+      Phaser.Math.DegToRad(-90),
+      Phaser.Math.DegToRad(-90) + Math.PI * 2 * flashRatio,
+      false
+    );
+    parts.flashArc.strokePath();
+  }
+
+  parts.flashGlow.setFillStyle(
+    flashReady ? UI_COLORS.emberBright : UI_COLORS.brass,
+    flashReady ? 0.24 : 0.06
+  );
+  parts.flashIcon.setAlpha(flashReady ? 1 : 0.45);
 
   // --- Босс ---
   if (stats.boss) {

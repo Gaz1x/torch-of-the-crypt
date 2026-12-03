@@ -16,7 +16,7 @@ type Metrika = (id: number, method: 'reachGoal', goal: string, params: Params) =
 const COUNTER_ID = 114661692;
 
 /** Версия игры уходит в каждом событии, чтобы отличать данные после обновлений. */
-const GAME_VERSION = '1.0.0';
+const GAME_VERSION = __APP_VERSION__;
 
 /** Номер попытки в текущем визите; сбрасывается при перезагрузке страницы. */
 let attempt = 0;

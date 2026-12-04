@@ -101,49 +101,154 @@ function createBrazier(scene: Phaser.Scene): Phaser.GameObjects.Container {
   const brazier = scene.add.container(0, 0);
 
   const glowKey = ensureGlowTexture(scene);
+  // Свет не должен заливать карточки классов над лагерем, поэтому пятна
+  // компактнее, чем были раньше.
   const floorLight = scene.add
     .image(0, 8, glowKey)
-    .setDisplaySize(380, 120)
+    .setDisplaySize(280, 90)
     .setTint(UI_COLORS.ember)
-    .setAlpha(0.22)
+    .setAlpha(0.2)
     .setBlendMode(Phaser.BlendModes.ADD);
   const glow = scene.add
     .image(0, -85, glowKey)
-    .setDisplaySize(330, 330)
+    .setDisplaySize(200, 200)
     .setTint(UI_COLORS.ember)
-    .setAlpha(0.34)
+    .setAlpha(0.28)
     .setBlendMode(Phaser.BlendModes.ADD);
 
   const stone = scene.add.graphics();
-  // Постамент.
-  const pedestal = [point(-26, 0), point(26, 0), point(16, -44), point(-16, -44)];
 
+  // Тень и железные ножки под чашей.
+  stone.fillStyle(0x000000, 0.32);
+  stone.fillEllipse(0, 6, 96, 18);
+  stone.lineStyle(3, 0x1e293b, 1);
+  stone.lineBetween(-16, -46, -26, 2);
+  stone.lineBetween(16, -46, 26, 2);
+  stone.lineBetween(0, -44, 0, 4);
+
+  // Постамент с кладкой.
+  const pedestal = [point(-26, 0), point(26, 0), point(16, -44), point(-16, -44)];
   stone.fillStyle(0x111a29, 1);
   stone.fillPoints(pedestal, true);
   stone.lineStyle(2, 0x2a3446, 0.8);
   stone.strokePoints(pedestal, true);
   stone.fillStyle(0x1c2638, 1);
-  stone.fillRect(-30, -8, 60, 10);
+  stone.fillRect(-32, -8, 64, 10);
+  stone.lineStyle(1, 0x334155, 0.5);
+  stone.lineBetween(-20, -38, -20, 0);
+  stone.lineBetween(4, -40, 4, 0);
+  stone.lineBetween(-24, -20, 24, -20);
 
-  // Чаша и угли.
+  // Обручи и заклёпки.
+  stone.fillStyle(0x334155, 1);
+  stone.fillRect(-18, -32, 36, 4);
+  stone.fillRect(-20, -16, 40, 4);
+  stone.fillStyle(0x94a3b8, 0.8);
+  for (const x of [-15, -5, 5, 15]) {
+    stone.fillCircle(x, -30, 1.5);
+    stone.fillCircle(x, -14, 1.5);
+  }
+
+  // Чаша, ручки и угли.
   stone.fillStyle(0x0b1220, 1);
-  stone.fillEllipse(0, -50, 84, 22);
+  stone.fillEllipse(0, -50, 88, 24);
   stone.lineStyle(3, 0x334155, 1);
-  stone.strokeEllipse(0, -54, 84, 20);
+  stone.strokeEllipse(0, -54, 88, 22);
   stone.fillStyle(0x7c2d12, 1);
-  stone.fillEllipse(0, -56, 60, 12);
+  stone.fillEllipse(0, -56, 64, 14);
+  stone.lineStyle(2, 0x475569, 0.9);
+  stone.strokeCircle(-48, -52, 8);
+  stone.strokeCircle(48, -52, 8);
 
-  const flameOuter = scene.add.ellipse(0, -88, 46, 70, 0xf97316, 0.8);
-  const flameMid = scene.add.ellipse(0, -83, 32, 52, 0xfbbf24, 0.9);
-  const flameCore = scene.add.ellipse(0, -78, 18, 34, 0xfef08a, 0.95);
+  const coals: [number, number, number, number][] = [
+    [-20, -58, 5, 0x9a3412],
+    [-8, -60, 6, 0xb45309],
+    [4, -58, 5, 0xea580c],
+    [16, -59, 4, 0x7c2d12],
+    [0, -62, 4, 0xf59e0b],
+  ];
+  for (const [x, y, radius, color] of coals) {
+    stone.fillStyle(color, 1);
+    stone.fillCircle(x, y, radius);
+  }
+
+  const flameOuter = scene.add.ellipse(0, -88, 44, 66, 0xf97316, 0.8);
+  const flameMid = scene.add.ellipse(0, -83, 30, 50, 0xfbbf24, 0.9);
+  const flameCore = scene.add.ellipse(0, -78, 17, 32, 0xfef08a, 0.95);
   const flameLeft = scene.add.ellipse(-14, -76, 14, 30, 0xf97316, 0.45).setRotation(-0.35);
   const flameRight = scene.add.ellipse(13, -74, 13, 26, 0xf97316, 0.4).setRotation(0.35);
+  const flameTip = scene.add.ellipse(2, -122, 10, 20, 0xfbbf24, 0.35).setRotation(0.12);
 
-  brazier.add([floorLight, glow, stone, flameOuter, flameMid, flameCore, flameLeft, flameRight]);
+  // Дым: два медленных пятна, поднимающихся от огня.
+  const smokeA = scene.add.ellipse(2, -130, 26, 12, 0x94a3b8, 0.06);
+  const smokeB = scene.add.ellipse(-4, -140, 20, 10, 0x94a3b8, 0.045);
+  scene.tweens.add({
+    targets: smokeA,
+    y: -182,
+    scaleX: 1.8,
+    alpha: 0,
+    duration: 2400,
+    repeat: -1,
+    ease: 'Sine.easeOut',
+  });
+  scene.tweens.add({
+    targets: smokeB,
+    y: -196,
+    scaleX: 2,
+    alpha: 0,
+    duration: 3100,
+    delay: 900,
+    repeat: -1,
+    ease: 'Sine.easeOut',
+  });
+
+  // Пара угольков поднимается прямо из чаши.
+  const embers: Phaser.GameObjects.Arc[] = [];
+  for (let i = 0; i < 4; i++) {
+    const ember = scene.add.circle(
+      Phaser.Math.Between(-18, 18),
+      Phaser.Math.Between(-64, -54),
+      Phaser.Math.FloatBetween(1, 2),
+      0xfbbf24,
+      0.75
+    );
+    embers.push(ember);
+    scene.tweens.add({
+      targets: ember,
+      x: ember.x + Phaser.Math.Between(-16, 16),
+      y: ember.y - Phaser.Math.Between(50, 95),
+      alpha: 0,
+      duration: Phaser.Math.Between(1400, 2400),
+      delay: Phaser.Math.Between(0, 1100),
+      repeat: -1,
+      onRepeat: () => {
+        ember.setPosition(
+          Phaser.Math.Between(-18, 18),
+          Phaser.Math.Between(-64, -54)
+        );
+        ember.setAlpha(0.75);
+      },
+    });
+  }
+
+  brazier.add([
+    floorLight,
+    glow,
+    stone,
+    smokeA,
+    smokeB,
+    flameOuter,
+    flameMid,
+    flameCore,
+    flameLeft,
+    flameRight,
+    flameTip,
+    ...embers,
+  ]);
 
   scene.tweens.add({
-    targets: [flameOuter, flameMid, flameCore, flameLeft, flameRight],
-    scale: 1.16,
+    targets: [flameOuter, flameMid, flameCore, flameLeft, flameRight, flameTip],
+    scale: 1.14,
     alpha: 0.8,
     duration: 520,
     yoyo: true,
@@ -152,7 +257,7 @@ function createBrazier(scene: Phaser.Scene): Phaser.GameObjects.Container {
   });
   scene.tweens.add({
     targets: glow,
-    alpha: 0.24,
+    alpha: 0.2,
     duration: 1600,
     yoyo: true,
     repeat: -1,
@@ -168,47 +273,211 @@ function createSeatedKnight(scene: Phaser.Scene): Phaser.GameObjects.Container {
   const art = scene.add.graphics();
 
   art.fillStyle(0x000000, 0.35);
-  art.fillEllipse(0, 10, 58, 12);
+  art.fillEllipse(0, 14, 62, 12);
 
-  // Плащ за спиной.
+  // Плащ за спиной со складками.
   art.fillStyle(0x2a0d0d, 1);
   art.fillPoints(
-    [point(2, -34), point(14, -22), point(16, 2), point(-2, 6), point(-8, -10)],
+    [
+      point(4, -36),
+      point(18, -24),
+      point(20, 4),
+      point(2, 10),
+      point(-8, -8),
+      point(-4, -28),
+    ],
     true
   );
+  art.lineStyle(1, 0x4c1a1a, 0.8);
+  art.lineBetween(8, -26, 10, 2);
+  art.lineBetween(14, -18, 15, 2);
 
   // Корпус, наклонённый к огню.
   art.fillStyle(0x0f172a, 1);
-  art.fillEllipse(-4, -18, 30, 36);
+  art.fillEllipse(-2, -18, 32, 38);
 
-  // Нога: бедро к огню, голень вниз.
+  // Кольчужная насечка.
+  art.fillStyle(0x334155, 0.5);
+  for (let i = 0; i < 9; i++) {
+    art.fillCircle(-9 + (i % 3) * 7, -28 + Math.floor(i / 3) * 7, 1.2);
+  }
+
+  // Нога: бедро к огню, голень вниз, наколенник и сапог.
   art.fillStyle(0x0f172a, 1);
-  art.fillRoundedRect(-34, -8, 30, 12, 5);
-  art.fillRect(-36, -2, 10, 18);
-  art.fillEllipse(-32, 17, 18, 8);
-
-  // Рука на колене.
+  art.fillRoundedRect(-36, -8, 32, 13, 5);
+  art.fillRect(-38, -2, 10, 18);
   art.fillStyle(0x1e293b, 1);
-  art.fillRoundedRect(-28, -16, 30, 8, 4);
+  art.fillEllipse(-33, 17, 20, 9);
+  art.fillStyle(0x334155, 1);
+  art.fillCircle(-22, -6, 4);
 
-  // Шлем и забрало со стороны огня.
+  // Рука на колене и кружка у огня.
+  art.fillStyle(0x1e293b, 1);
+  art.fillRoundedRect(-30, -16, 32, 9, 4);
+  art.fillStyle(0x475569, 1);
+  art.fillCircle(-30, -11, 4);
+  art.fillStyle(0x6b4423, 1);
+  art.fillRoundedRect(-41, -17, 8, 10, 2);
+  art.lineStyle(1, 0x6b4423, 1);
+  art.strokeCircle(-41, -12, 4);
+
+  // Пояс, пряжка и ножны.
+  art.fillStyle(0x3f2a16, 1);
+  art.fillRect(-16, -4, 24, 4);
+  art.fillStyle(0xf0c674, 0.9);
+  art.fillRect(-6, -5, 5, 6);
+  art.lineStyle(3, 0x1e293b, 1);
+  art.lineBetween(8, 0, 16, 22);
+
+  // Шлем, забрало и плюмаж.
   art.fillStyle(0x111827, 1);
-  art.fillCircle(-12, -40, 10);
+  art.fillCircle(-12, -40, 11);
   art.lineStyle(2, 0x475569, 0.9);
-  art.strokeCircle(-12, -40, 10);
+  art.strokeCircle(-12, -40, 11);
+  art.fillStyle(0x334155, 1);
+  art.fillRect(-14, -46, 4, 12);
   art.fillStyle(0xfbbf24, 0.85);
-  art.fillRect(-21, -43, 3, 8);
+  art.fillRect(-21, -43, 4, 3);
+  art.fillStyle(0x7f1d1d, 1);
+  art.fillPoints(
+    [point(-16, -50), point(-8, -56), point(-4, -48), point(-12, -46)],
+    true
+  );
+  art.fillStyle(0xb91c1c, 0.8);
+  art.fillPoints([point(-14, -51), point(-7, -54), point(-6, -49)], true);
+
+  // Наплечник.
+  art.fillStyle(0x1e293b, 1);
+  art.fillEllipse(-10, -26, 18, 12);
+  art.lineStyle(1, 0x475569, 0.8);
+  art.strokeEllipse(-10, -26, 18, 12);
 
   // Тёплый контражур по спине.
-  art.lineStyle(2, 0xf59e0b, 0.3);
+  art.lineStyle(2, 0xf59e0b, 0.35);
   art.beginPath();
-  art.moveTo(4, -34);
-  art.lineTo(14, -22);
-  art.lineTo(16, 2);
+  art.moveTo(6, -36);
+  art.lineTo(18, -24);
+  art.lineTo(20, 4);
   art.strokePath();
 
   knight.add(art);
+
+  // Едва заметное дыхание, чтобы фигура не выглядела статуей.
+  scene.tweens.add({
+    targets: knight,
+    scaleY: 1.015,
+    duration: 2600,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+
   return knight;
+}
+
+/** Вещи вокруг костра: бревно, щит, меч, котелок и сумка. */
+function createCampProps(scene: Phaser.Scene): Phaser.GameObjects.Container {
+  const props = scene.add.container(0, 0);
+  const art = scene.add.graphics();
+
+  // Каменная плита под лагерем.
+  art.fillStyle(0x070b12, 0.85);
+  art.fillEllipse(40, 44, 330, 70);
+  art.lineStyle(1, 0x1e293b, 0.5);
+  art.strokeEllipse(40, 44, 330, 70);
+  art.lineStyle(1, 0x1e293b, 0.4);
+  art.lineBetween(-60, 48, -20, 36);
+  art.lineBetween(64, 56, 104, 44);
+  art.lineBetween(130, 34, 166, 46);
+
+  // Бревно-сиденье.
+  art.fillStyle(0x3b2a1a, 1);
+  art.fillRoundedRect(78, 50, 80, 18, 8);
+  art.fillStyle(0x2a1d12, 1);
+  art.fillEllipse(78, 59, 12, 16);
+  art.fillEllipse(158, 59, 12, 16);
+  art.lineStyle(1, 0x5b4126, 0.8);
+  art.lineBetween(90, 54, 146, 54);
+  art.lineBetween(94, 62, 150, 62);
+
+  // Щит, прислонённый к бревну.
+  const shield = [
+    point(140, 16),
+    point(158, 22),
+    point(160, 48),
+    point(140, 64),
+    point(120, 48),
+    point(122, 22),
+  ];
+  art.fillStyle(0x1e293b, 1);
+  art.fillPoints(shield, true);
+  art.lineStyle(2, 0x64748b, 0.9);
+  art.strokePoints(shield, true);
+  art.fillStyle(0xf0c674, 0.8);
+  art.fillPoints(
+    [point(140, 30), point(148, 38), point(140, 46), point(132, 38)],
+    true
+  );
+
+  // Меч, воткнутый в землю.
+  art.lineStyle(4, 0x94a3b8, 0.9);
+  art.lineBetween(-66, -64, -66, 6);
+  art.lineStyle(2, 0xf4ecd8, 0.8);
+  art.lineBetween(-66, -64, -66, -2);
+  art.fillStyle(0x6b4423, 1);
+  art.fillRect(-78, -4, 24, 5);
+  art.fillStyle(0x3f2a16, 1);
+  art.fillRect(-69, 1, 6, 16);
+  art.fillStyle(0xf0c674, 0.9);
+  art.fillCircle(-66, 19, 4);
+
+  // Камни у костра.
+  const stones: [number, number, number][] = [
+    [-38, 2, 6],
+    [-28, 6, 5],
+    [28, 4, 6],
+    [40, 0, 5],
+    [-48, -2, 4],
+  ];
+  art.fillStyle(0x1e293b, 1);
+  for (const [x, y, radius] of stones) {
+    art.fillEllipse(x, y, radius * 2, radius);
+  }
+
+  // Сумка стража.
+  art.fillStyle(0x3b2a1a, 1);
+  art.fillRoundedRect(38, 48, 24, 20, 5);
+  art.lineStyle(1, 0x6b4423, 0.8);
+  art.strokeRoundedRect(38, 48, 24, 20, 5);
+  art.lineStyle(2, 0x2a1d12, 1);
+  art.lineBetween(44, 50, 44, 66);
+
+  // Котелок на камнях.
+  art.fillStyle(0x111827, 1);
+  art.fillEllipse(-92, 28, 30, 20);
+  art.fillStyle(0x0b1220, 1);
+  art.fillEllipse(-92, 22, 26, 10);
+  art.lineStyle(2, 0x475569, 0.8);
+  art.strokeEllipse(-92, 22, 26, 10);
+  art.lineStyle(2, 0x334155, 1);
+  art.lineBetween(-102, 32, -106, 44);
+  art.lineBetween(-82, 32, -78, 44);
+
+  props.add(art);
+
+  const steam = scene.add.ellipse(-92, 12, 18, 8, 0x94a3b8, 0.08);
+  props.add(steam);
+  scene.tweens.add({
+    targets: steam,
+    y: -18,
+    scaleX: 1.8,
+    alpha: 0,
+    duration: 2600,
+    repeat: -1,
+    ease: 'Sine.easeOut',
+  });
+
+  return props;
 }
 
 // ============================================================================
@@ -916,9 +1185,10 @@ export function drawHubBackground(
     });
   }
 
-  // 5. Костер и сидящий страж на переднем плане
-  const camp = scene.add.container(330, 600).setScale(1.55);
-  camp.add([createBrazier(scene), createSeatedKnight(scene)]);
+  // 5. Костер и сидящий страж на переднем плане. Сцена компактнее и ниже
+  // карточек классов, чтобы те не перекрывали костёр.
+  const camp = scene.add.container(300, 630).setScale(1.15);
+  camp.add([createCampProps(scene), createBrazier(scene), createSeatedKnight(scene)]);
   parent.add(camp);
 
   spawnEmbers(scene, parent, width, height, 34);

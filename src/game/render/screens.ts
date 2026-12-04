@@ -58,6 +58,7 @@ import {
   createPanel,
   createSlider,
   createVignette,
+  ensureGlowTexture,
   spawnEmbers,
   UI_COLORS,
   UI_FONT,
@@ -2526,10 +2527,15 @@ export function drawStartScreen(
 // ПЕРЕХОД МЕЖДУ ЛОКАЦИЯМИ
 // ============================================================================
 
+/** Graphics в Phaser 4 принимает точки только как полноценные Vector2. */
+const point = (x: number, y: number): Phaser.Math.Vector2 =>
+  new Phaser.Math.Vector2(x, y);
+
 /**
- * Короткий спуск перед началом забега: чёрный экран, шахта, рыцарь на канате
- * и название локации. `onDone` вызывается после того, как оверлей погас, —
- * карта пересобирается уже под ним, а волна стартует с обычной задержкой.
+ * Короткий спуск перед началом забега: полноэкранная шахта, деревянная рама,
+ * блок с канатом, рыцарь с факелом и табличка с названием локации.
+ * `onDone` вызывается после того, как оверлей погас, — карта пересобирается
+ * уже под ним, а волна стартует с обычной задержкой.
  */
 export function playLocationTransition(
   scene: Phaser.Scene,
@@ -2547,73 +2553,319 @@ export function playLocationTransition(
   const root = scene.add.container(0, 0);
   overlay.add(root);
 
+  // Чёрная подложка на случай любой щели при масштабировании.
   const black = scene.add
     .rectangle(0, 0, width, height, 0x05070c, 1)
     .setOrigin(0, 0);
   root.add(black);
 
-  // Шахта: две тусклые направляющие и поперечные перекладины.
-  const shaft = scene.add.graphics();
-  shaft.lineStyle(2, 0x1e293b, 0.9);
-  shaft.lineBetween(width * 0.36, 0, width * 0.36, height);
-  shaft.lineBetween(width * 0.64, 0, width * 0.64, height);
-  for (let y = 46; y < height; y += 96) {
-    shaft.lineBetween(width * 0.36, y, width * 0.64, y);
-  }
-  root.add(shaft);
+  // ------------------------------------------------------------ КАМЕННАЯ ШАХТА
+  // Кладка идёт от края до края: пустых полос сверху и по бокам нет.
+  const stone = scene.add.graphics();
+  stone.fillStyle(0x05070c, 1);
+  stone.fillRect(0, 0, width, height);
 
+  const brickHeight = 44;
+  const brickWidth = 112;
+  for (let row = 0; row * brickHeight < height; row++) {
+    const y = row * brickHeight;
+    const offset = row % 2 === 0 ? 0 : brickWidth / 2;
+    const shade = row % 3 === 0 ? 0x0a101a : row % 3 === 1 ? 0x0b1220 : 0x090e17;
+
+    for (let x = -brickWidth; x < width + brickWidth; x += brickWidth) {
+      const bx = x + offset;
+      stone.fillStyle(shade, 1);
+      stone.fillRect(bx + 2, y + 2, brickWidth - 4, brickHeight - 4);
+      stone.lineStyle(1, 0x1a2434, 0.55);
+      stone.strokeRect(bx + 2, y + 2, brickWidth - 4, brickHeight - 4);
+    }
+  }
+
+  // Центральный колодец темнее, с направляющими и лестницей на задней стенке.
+  const shaftLeft = width * 0.28;
+  const shaftRight = width * 0.72;
+  stone.fillStyle(0x03060b, 0.55);
+  stone.fillRect(shaftLeft, 0, shaftRight - shaftLeft, height);
+  stone.lineStyle(2, 0x1e293b, 0.8);
+  stone.lineBetween(shaftLeft, 0, shaftLeft, height);
+  stone.lineBetween(shaftRight, 0, shaftRight, height);
+
+  const ladderLeft = width / 2 - 70;
+  const ladderRight = width / 2 + 70;
+  stone.lineStyle(2, 0x16202f, 0.9);
+  stone.lineBetween(ladderLeft, 0, ladderLeft, height);
+  stone.lineBetween(ladderRight, 0, ladderRight, height);
+  for (let y = 60; y < height; y += 72) {
+    stone.lineBetween(ladderLeft, y, ladderRight, y);
+  }
+  root.add(stone);
+
+  // ------------------------------------------------------------ ДЕРЕВЯННАЯ РАМА
+  const frame = scene.add.graphics();
+  frame.fillStyle(0x2a1b10, 1);
+  frame.fillRect(0, 8, width, 32);
+  frame.fillStyle(0x1b120a, 1);
+  frame.fillRect(0, 34, width, 8);
+  frame.lineStyle(1, 0x3f2a16, 0.7);
+  for (let x = 20; x < width; x += 46) {
+    frame.lineBetween(x, 12, x + 18, 30);
+  }
+
+  // Боковые стойки.
+  frame.fillStyle(0x24180f, 1);
+  frame.fillRect(shaftLeft - 12, 0, 24, height);
+  frame.fillRect(shaftRight - 12, 0, 24, height);
+  frame.lineStyle(1, 0x3f2a16, 0.6);
+  for (let y = 60; y < height; y += 54) {
+    frame.lineBetween(shaftLeft - 10, y, shaftLeft + 10, y + 14);
+    frame.lineBetween(shaftRight - 10, y, shaftRight + 10, y + 14);
+  }
+
+  // Поперечины и болты.
+  for (const y of [height * 0.36, height * 0.68]) {
+    frame.fillStyle(0x2a1b10, 1);
+    frame.fillRect(shaftLeft, y, shaftRight - shaftLeft, 14);
+    frame.fillStyle(0x64748b, 0.8);
+    for (let x = shaftLeft + 24; x < shaftRight; x += 64) {
+      frame.fillCircle(x, y + 7, 2);
+    }
+  }
+  frame.fillStyle(0x64748b, 0.85);
+  for (let x = 26; x < width; x += 82) {
+    frame.fillCircle(x, 24, 2.5);
+  }
+  root.add(frame);
+  root.add(createVignette(scene, width, height, 0x000000, 0.55));
+
+  // ------------------------------------------------------------ БЛОК И КАНАТ
+  const pulleyY = 52;
+  const pulley = scene.add.graphics();
+  pulley.fillStyle(0x1b2536, 1);
+  pulley.fillRect(width / 2 - 30, 30, 60, 10);
+  pulley.fillCircle(width / 2, pulleyY, 18);
+  pulley.lineStyle(3, 0x475569, 1);
+  pulley.strokeCircle(width / 2, pulleyY, 18);
+  pulley.lineStyle(2, 0x94a3b8, 0.8);
+  pulley.strokeCircle(width / 2, pulleyY, 8);
+  for (let i = 0; i < 4; i++) {
+    const angle = Math.PI / 4 + (Math.PI / 2) * i;
+    pulley.lineBetween(
+      width / 2 + Math.cos(angle) * 8,
+      pulleyY + Math.sin(angle) * 8,
+      width / 2 + Math.cos(angle) * 17,
+      pulleyY + Math.sin(angle) * 17
+    );
+  }
+  root.add(pulley);
+
+  // Канат живёт отдельно от рыцаря и каждый кадр идёт от блока к руке.
+  // Поэтому при спуске сверху не появляется разрыв.
+  const rope = scene.add.graphics();
+  root.add(rope);
+
+  // ------------------------------------------------------------ РЫЦАРЬ
+  const climber = scene.add.container(width / 2, 150).setScale(1.3);
+  const glowKey = ensureGlowTexture(scene);
+  const torchGlow = scene.add
+    .image(18, -20, glowKey)
+    .setDisplaySize(180, 180)
+    .setTint(0xf59e0b)
+    .setAlpha(0.24)
+    .setBlendMode(Phaser.BlendModes.ADD);
+
+  const body = scene.add.graphics();
+
+  // Плащ.
+  body.fillStyle(0x2a0d0d, 1);
+  body.fillPoints(
+    [
+      point(10, -24),
+      point(24, -6),
+      point(20, 22),
+      point(2, 26),
+      point(-10, 8),
+      point(-6, -18),
+    ],
+    true
+  );
+  body.lineStyle(1, 0x4c1a1a, 0.8);
+  body.lineBetween(12, -14, 14, 18);
+  body.lineBetween(18, -2, 18, 18);
+
+  // Торс и кольчуга.
+  body.fillStyle(0x111827, 1);
+  body.fillEllipse(0, -8, 26, 36);
+  body.fillStyle(0x334155, 0.45);
+  for (let i = 0; i < 8; i++) {
+    body.fillCircle(-8 + (i % 3) * 7, -16 + Math.floor(i / 3) * 8, 1.2);
+  }
+
+  // Наплечник.
+  body.fillStyle(0x1e293b, 1);
+  body.fillEllipse(-10, -20, 20, 12);
+  body.lineStyle(1, 0x475569, 0.8);
+  body.strokeEllipse(-10, -20, 20, 12);
+
+  // Шлем, забрало и плюмаж.
+  body.fillStyle(0x111827, 1);
+  body.fillCircle(0, -32, 10);
+  body.lineStyle(2, 0x475569, 0.9);
+  body.strokeCircle(0, -32, 10);
+  body.fillStyle(0x334155, 1);
+  body.fillRect(-2, -40, 4, 14);
+  body.fillStyle(0xfbbf24, 0.9);
+  body.fillRect(2, -35, 4, 2);
+  body.fillStyle(0x7f1d1d, 1);
+  body.fillPoints(
+    [point(-2, -42), point(6, -50), point(10, -42), point(2, -38)],
+    true
+  );
+  body.fillStyle(0xb91c1c, 0.8);
+  body.fillPoints([point(0, -43), point(6, -47), point(6, -42)], true);
+
+  // Руки: одна держится за канат, вторая держит факел.
+  body.lineStyle(4, 0x1e293b, 1);
+  body.lineBetween(-8, -18, -2, -44);
+  body.lineBetween(8, -16, 16, -22);
+  body.fillStyle(0x475569, 1);
+  body.fillCircle(-2, -46, 3);
+  body.fillCircle(16, -22, 3);
+
+  // Пояс и ножны.
+  body.fillStyle(0x3f2a16, 1);
+  body.fillRect(-12, -2, 24, 5);
+  body.fillStyle(0xf0c674, 0.9);
+  body.fillRect(-3, -3, 6, 7);
+
+  // Ноги и сапоги.
+  body.fillStyle(0x0f172a, 1);
+  body.fillRoundedRect(-9, 12, 8, 20, 3);
+  body.fillRoundedRect(2, 12, 8, 20, 3);
+  body.fillStyle(0x1e293b, 1);
+  body.fillEllipse(-5, 32, 12, 6);
+  body.fillEllipse(6, 32, 12, 6);
+
+  // Щит за спиной.
+  const shield = [
+    point(-18, -16),
+    point(-8, -22),
+    point(-4, 4),
+    point(-14, 16),
+    point(-24, 4),
+  ];
+  body.fillStyle(0x1e293b, 1);
+  body.fillPoints(shield, true);
+  body.lineStyle(2, 0x64748b, 0.9);
+  body.strokePoints(shield, true);
+  body.fillStyle(0xf0c674, 0.8);
+  body.fillPoints(
+    [point(-14, -6), point(-10, 0), point(-14, 6), point(-18, 0)],
+    true
+  );
+
+  // Факел.
+  body.fillStyle(0x6b4423, 1);
+  body.fillRect(14, -24, 4, 18);
+  body.fillStyle(0xf97316, 0.9);
+  body.fillEllipse(16, -30, 14, 22);
+  body.fillStyle(0xfbbf24, 1);
+  body.fillEllipse(16, -29, 9, 16);
+  body.fillStyle(0xfef3c7, 1);
+  body.fillEllipse(16, -27, 4, 9);
+
+  // Угольки от факела.
+  const embers: Phaser.GameObjects.Arc[] = [];
+  for (let i = 0; i < 5; i++) {
+    const ember = scene.add.circle(
+      16,
+      -34,
+      Phaser.Math.FloatBetween(1, 2),
+      0xfbbf24,
+      0.8
+    );
+    embers.push(ember);
+    scene.tweens.add({
+      targets: ember,
+      x: 16 + Phaser.Math.Between(-18, 18),
+      y: -34 - Phaser.Math.Between(30, 70),
+      alpha: 0,
+      duration: Phaser.Math.Between(900, 1600),
+      delay: Phaser.Math.Between(0, 900),
+      repeat: -1,
+      onRepeat: () => {
+        ember.setPosition(16, -34);
+        ember.setAlpha(0.8);
+      },
+    });
+  }
+
+  climber.add([torchGlow, body, ...embers]);
+  climber.setAlpha(0);
+  root.add(climber);
+
+  const updateRope = (): void => {
+    const handY = climber.y - 46 * climber.scaleY;
+    rope.clear();
+    rope.lineStyle(2.5, 0x8a6a3b, 0.95);
+    rope.lineBetween(width / 2, pulleyY + 16, climber.x, handY);
+    rope.lineStyle(1, 0xd6b483, 0.35);
+    rope.lineBetween(width / 2, pulleyY + 16, climber.x, handY);
+  };
+  scene.events.on('update', updateRope);
+  updateRope();
+
+  // ------------------------------------------------------------ ТАБЛИЧКА
   const roman = LEVEL_ROMAN[levelIndex] ?? `${levelIndex + 1}`;
   const levelName = LEVELS[levelIndex]?.name ?? '';
 
-  // Крупный римский номер — еле заметный фон для названия.
-  const bigRoman = scene.add
-    .text(width / 2, height * 0.44, roman, {
-      fontFamily: UI_FONT.display,
-      fontSize: '160px',
-      fontStyle: 'bold',
-      color: '#0f1626',
-    })
-    .setOrigin(0.5);
-  root.add(bigRoman);
-
-  const caption = scene.add
-    .text(width / 2, height * 0.44 - 64, 'СПУСК', {
+  const plaque = scene.add.container(width / 2, height - 84);
+  const plaquePanel = createPanel(scene, -250, -52, 500, 104, UI_COLORS.brass, {
+    alpha: 0.97,
+    glow: true,
+  });
+  const plaqueCaption = scene.add
+    .text(0, -34, 'СПУСК', {
       fontFamily: UI_FONT.body,
-      fontSize: '12px',
+      fontSize: '10px',
       fontStyle: 'bold',
       color: '#a8844c',
       letterSpacing: 6,
     })
-    .setOrigin(0.5)
-    .setAlpha(0);
-  const title = scene.add
-    .text(width / 2, height * 0.44 + 66, levelName.toUpperCase(), {
+    .setOrigin(0.5);
+  const plaqueLocation = scene.add
+    .text(0, -12, `ЛОКАЦИЯ ${roman}`, {
+      fontFamily: UI_FONT.body,
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#f0c674',
+      letterSpacing: 2,
+    })
+    .setOrigin(0.5);
+  const plaqueDivider = createDivider(scene, 0, -22, 220, UI_COLORS.brass);
+  const plaqueName = scene.add
+    .text(0, 16, levelName.toUpperCase(), {
       fontFamily: UI_FONT.display,
       fontSize: '26px',
       fontStyle: 'bold',
       color: '#f4ecd8',
     })
-    .setOrigin(0.5)
-    .setAlpha(0);
-  root.add([caption, title]);
+    .setOrigin(0.5);
 
-  // Рыцарь на канате: простой силуэт с факелом, опускается вниз.
-  const climber = scene.add.container(width / 2, -40);
-  const rope = scene.add
-    .rectangle(0, -1200, 2, 1200, 0x3f4a5c, 0.85)
-    .setOrigin(0.5, 0);
-  const body = scene.add.rectangle(0, 0, 18, 30, 0x2b3648);
-  const head = scene.add.circle(0, -22, 9, 0x3b4a60);
-  const torchGlow = scene.add.circle(14, -6, 10, 0xfbbf24, 0.18);
-  const torchFlame = scene.add.circle(14, -6, 4, 0xfbbf24);
-  climber.add([rope, body, head, torchGlow, torchFlame]);
-  root.add(climber);
+  plaque.add([plaquePanel, plaqueCaption, plaqueLocation, plaqueDivider, plaqueName]);
+  plaque.setAlpha(0);
+  root.add(plaque);
+
+  const cleanup = (): void => {
+    scene.events.off('update', updateRope);
+    scene.tweens.killTweensOf([climber, plaque, torchGlow, ...embers]);
+  };
+  root.once('destroy', cleanup);
 
   let finished = false;
   const finish = (): void => {
     if (finished) return;
     finished = true;
-    scene.tweens.killTweensOf([climber, caption, title]);
+    cleanup();
     scene.tweens.add({
       targets: root,
       alpha: 0,
@@ -2630,23 +2882,43 @@ export function playLocationTransition(
   black.setInteractive({ useHandCursor: true });
   black.on('pointerup', finish);
 
+  // Появление рыцаря и таблички.
   scene.tweens.add({
-    targets: caption,
+    targets: climber,
     alpha: 1,
-    duration: 420,
-    delay: duration * 0.22,
+    duration: reduced ? 100 : 320,
+    delay: 80,
     ease: 'Quad.easeOut',
   });
   scene.tweens.add({
-    targets: title,
+    targets: plaque,
     alpha: 1,
-    duration: 520,
-    delay: duration * 0.28,
+    y: height - 96,
+    duration: reduced ? 160 : 480,
+    delay: reduced ? 60 : duration * 0.25,
     ease: 'Quad.easeOut',
+  });
+  scene.tweens.add({
+    targets: torchGlow,
+    alpha: 0.18,
+    duration: 900,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
   });
   scene.tweens.add({
     targets: climber,
-    y: height * 0.62,
+    angle: { from: -2.5, to: 2.5 },
+    duration: 1500,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+
+  // Спуск. Канат тянется за рукой, поэтому верхний край всегда закрыт.
+  scene.tweens.add({
+    targets: climber,
+    y: height * 0.58,
     duration,
     ease: 'Sine.easeInOut',
     onComplete: finish,

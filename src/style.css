@@ -46,7 +46,9 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0f172a;
+  /* Тот же тон, что у чёрного перехода: поля вокруг канваса не читаются
+     как «просвет» на спуске. */
+  background: #05070c;
 }
 
 canvas {

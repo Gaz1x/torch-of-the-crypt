@@ -108,8 +108,8 @@ export interface HudParts {
 const LEFT_PANEL = { x: 16, y: 14, width: 372, height: 132 };
 const RIGHT_PANEL = { x: 892, y: 14, width: 372, height: 132 };
 const PHASE_PANEL = { x: 520, y: 14, width: 240, height: 84 };
-/** Кольцо «Вспышки факела» в свободном зазоре между панелями. */
-export const FLASH_BUTTON = { x: 454, y: 80, radius: 30 };
+/** Кнопка «Вспышки факела» под левой панелью здоровья и маны. */
+export const FLASH_BUTTON = { x: 70, y: 196, radius: 40, hitRadius: 48 };
 
 const HP_BAR = {
   x: 96,
@@ -421,37 +421,49 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
   ]);
 
   // -------------------------------------------------------- ВСПЫШКА ФАКЕЛА
-  // Кольцо заряда в зазоре между «Стражем» и «Факелом». Заполняется
-  // убийствами, по готовности загорается; Q или тап активируют.
+  // Крупная кнопка под левой панелью: заполняется убийствами, по готовности
+  // загорается; Q на клавиатуре или нажатие на иконку активируют её.
   const flashGlow = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, FLASH_BUTTON.radius, UI_COLORS.brass, 0.06);
+    .circle(
+      FLASH_BUTTON.x,
+      FLASH_BUTTON.y,
+      FLASH_BUTTON.radius + 4,
+      UI_COLORS.brass,
+      0.06
+    );
   const flashBg = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 24, 0x0c1422, 1)
-    .setStrokeStyle(1.5, UI_COLORS.brass, 0.9);
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 34, 0x0c1422, 1)
+    .setStrokeStyle(2, UI_COLORS.brass, 0.9);
   const flashTrack = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 24)
-    .setStrokeStyle(3, 0x334155, 0.8);
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 34)
+    .setStrokeStyle(4, 0x334155, 0.8);
   const flashArc = scene.add.graphics();
   const flashIcon = createIcon(
     scene,
     FLASH_BUTTON.x,
-    FLASH_BUTTON.y - 3,
+    FLASH_BUTTON.y - 5,
     'flame',
-    18,
+    30,
     UI_COLORS.emberBright
   );
-  const flashKeyText = scene.add.text(FLASH_BUTTON.x, FLASH_BUTTON.y + 15, 'Q', {
-    fontFamily: UI_FONT.body,
-    fontSize: font(8),
-    fontStyle: 'bold',
-    color: '#f0c674',
-    letterSpacing: 1,
-  }).setOrigin(0.5);
+  const flashKeyText = scene.add.text(
+    FLASH_BUTTON.x,
+    FLASH_BUTTON.y + 25,
+    options.touch ? 'ТАП' : 'Q',
+    {
+      fontFamily: UI_FONT.body,
+      fontSize: font(options.touch ? 7 : 9),
+      fontStyle: 'bold',
+      color: '#f0c674',
+      letterSpacing: 1,
+    }
+  ).setOrigin(0.5);
 
   const flashHit = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, FLASH_BUTTON.radius, 0x000000, 0)
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, FLASH_BUTTON.hitRadius, 0x000000, 0)
     .setInteractive({ useHandCursor: true });
-  flashHit.on('pointerup', () => options.onFlash?.());
+  // На телефоне срабатываем уже при касании: палец успевает сместиться.
+  flashHit.on('pointerdown', () => options.onFlash?.());
 
   container.add([
     flashGlow,
@@ -654,7 +666,7 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
     parts.flashArc.arc(
       FLASH_BUTTON.x,
       FLASH_BUTTON.y,
-      24,
+      FLASH_BUTTON.radius - 6,
       Phaser.Math.DegToRad(-90),
       Phaser.Math.DegToRad(-90) + Math.PI * 2 * flashRatio,
       false

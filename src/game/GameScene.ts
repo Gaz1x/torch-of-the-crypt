@@ -60,6 +60,7 @@ import {
 } from './render/effects';
 import {
   createHud,
+  FLASH_BUTTON,
   hideBossBar,
   updateHud,
   type HudParts,
@@ -795,6 +796,10 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.gameState !== 'PLAYING') return;
 
+      // Кнопка вспышки стоит ниже полосы HUD: не даём ей запускать стик
+      // движения или выстрел — срабатывает только сама иконка.
+      if (this.isFlashButtonAt(pointer.x, pointer.y)) return;
+
       // На телефоне касание — это стик или прицел, а не клик мышью.
       if (this.isTouchDevice) {
         this.beginTouch(pointer);
@@ -827,8 +832,17 @@ export class GameScene extends Phaser.Scene {
   // Левая половина экрана — стик движения, правая — стик прицела и огня.
   // Верхняя полоса HUD не участвует: там панели и кнопка паузы.
 
+  /** Попадает ли указатель в круг кнопки вспышки. */
+  private isFlashButtonAt(x: number, y: number): boolean {
+    return (
+      Phaser.Math.Distance.Between(x, y, FLASH_BUTTON.x, FLASH_BUTTON.y) <=
+      FLASH_BUTTON.hitRadius
+    );
+  }
+
   private beginTouch(pointer: Phaser.Input.Pointer): void {
     if (pointer.y < TOUCH_CONFIG.HUD_SAFE_HEIGHT) return;
+    if (this.isFlashButtonAt(pointer.x, pointer.y)) return;
 
     if (pointer.x < GAME_CONFIG.WORLD.WIDTH / 2) {
       if (this.touchMovePointerId !== null) return;
@@ -2145,7 +2159,11 @@ export class GameScene extends Phaser.Scene {
     const { WIDTH, HEIGHT } = GAME_CONFIG.WORLD;
 
     for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      // Смертельный урон вызывает triggerGameOver(), который очищает массив
+      // прямо во время обхода — следующая итерация уже может быть пустой.
       const p = this.enemyProjectiles[i];
+      if (!p) continue;
+
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;

@@ -902,6 +902,7 @@ function createAshLord(scene: Phaser.Scene): Phaser.GameObjects.Container {
   scene.tweens.add({
     targets: body,
     y: -4,
+    rotation: 0.01,
     duration: 2100,
     yoyo: true,
     repeat: -1,
@@ -994,6 +995,21 @@ function createCrimsonInquisitor(scene: Phaser.Scene): Phaser.GameObjects.Contai
   bladeGfx.fillCircle(0, -18, 2.6);
 
   blade.add([bladeGlow, bladeGfx]);
+
+  // Блик, пробегающий по лезвию, оживляет клинок.
+  const bladeGlint = scene.add.rectangle(-1, 4, 1.4, 14, 0xfca5a5, 0);
+  blade.add(bladeGlint);
+  scene.tweens.add({
+    targets: bladeGlint,
+    y: 58,
+    alpha: { from: 0.8, to: 0 },
+    duration: 900,
+    delay: 1200,
+    repeat: -1,
+    repeatDelay: 2600,
+    ease: 'Sine.easeInOut',
+  });
+
   body.add(blade);
 
   scene.tweens.add({
@@ -1014,6 +1030,7 @@ function createCrimsonInquisitor(scene: Phaser.Scene): Phaser.GameObjects.Contai
   scene.tweens.add({
     targets: body,
     y: -4,
+    rotation: 0.012,
     duration: 2200,
     yoyo: true,
     repeat: -1,
@@ -1093,6 +1110,16 @@ function createEchoWraith(scene: Phaser.Scene): Phaser.GameObjects.Container {
 
   hands.add([crystalGlow, crystal]);
 
+  // Кристалл дышит: осколки на орбите подхватывают это движение.
+  scene.tweens.add({
+    targets: [crystal, crystalGlow],
+    scale: 1.12,
+    duration: 1100,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+
   // Узнаваемая деталь: два осколка Эхо на орбите вокруг кристалла.
   const shards: Phaser.GameObjects.Container[] = [];
   for (let i = 0; i < 2; i++) {
@@ -1142,7 +1169,256 @@ function createEchoWraith(scene: Phaser.Scene): Phaser.GameObjects.Container {
     ease: 'Sine.easeInOut',
   });
 
+  // Мантия едва заметно покачивается, как будто призрак дышит.
+  scene.tweens.add({
+    targets: body,
+    y: -3,
+    rotation: 0.008,
+    duration: 2600,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+
   return root;
+}
+
+/**
+ * Вариант 4: «Тлеющий Звонарь» (Хранитель погребального колокола)
+ * Сутулая фигура в широком низком капюшоне и треснувший колокол на цепи.
+ * Узнаваемый силуэт — чаша колокола, а не рога или клинок.
+ */
+function createEmberBellringer(scene: Phaser.Scene): Phaser.GameObjects.Container {
+  const root = scene.add.container(0, 0);
+
+  const glowKey = ensureGlowTexture(scene);
+  const auraGlow = scene.add
+    .image(0, -6, glowKey)
+    .setDisplaySize(150, 180)
+    .setTint(0xd97706)
+    .setAlpha(0.08)
+    .setBlendMode(Phaser.BlendModes.ADD);
+  root.add(auraGlow);
+
+  const body = scene.add.container(0, 0);
+  const gfx = scene.add.graphics();
+
+  // Тень на полу: привязывает силуэт к земле.
+  gfx.fillStyle(0x02040a, 0.55);
+  gfx.fillEllipse(0, 96, 104, 17);
+
+  // Сутулая мантия: плечи смещены, подол широкий.
+  const robeLeft = quadCurvePoints(-30, -18, -52, 34, -48, 95, 16);
+  const robeRight = quadCurvePoints(50, 95, 46, 30, 34, -20, 16);
+  const shoulder = quadCurvePoints(34, -20, 2, -38, -30, -18, 14);
+  gfx.fillStyle(0x0d1420, 1);
+  gfx.fillPoints([...robeLeft, ...robeRight, ...shoulder], true);
+  gfx.lineStyle(1.6, 0xd97706, 0.3);
+  gfx.strokePoints(robeLeft, false);
+  gfx.lineStyle(1.3, 0x64748b, 0.2);
+  gfx.strokePoints(robeRight, false);
+
+  // Широкий низкий капюшон: силуэт отличается от острых капюшонов собратьев.
+  const hood = [
+    point(-34, -36),
+    point(-26, -52),
+    point(0, -58),
+    point(28, -50),
+    point(36, -34),
+    point(20, -22),
+    point(-20, -24),
+  ];
+  gfx.fillStyle(0x121a28, 1);
+  gfx.fillPoints(hood, true);
+  gfx.lineStyle(1.6, 0xd97706, 0.32);
+  gfx.strokePoints(hood, true);
+
+  // Тёмный провал лица.
+  gfx.fillStyle(0x020409, 1);
+  gfx.fillEllipse(-2, -34, 30, 20);
+
+  body.add(gfx);
+
+  // Колокол на цепи висит справа и медленно качается.
+  const bell = scene.add.container(30, 14);
+  const chain = scene.add.graphics();
+  chain.lineStyle(1.4, 0x64748b, 0.5);
+  for (let link = 0; link < 4; link++) {
+    chain.strokeEllipse(-8, -26 + link * 7, 4, 7);
+  }
+  // Деревянная рукоять, за которую держится звонарь.
+  chain.lineStyle(3, 0x5b4126, 1);
+  chain.lineBetween(-14, -30, -2, -30);
+
+  const bellGfx = scene.add.graphics();
+  const bellBody = [
+    point(-12, 0),
+    point(12, 0),
+    point(9, 24),
+    point(13, 30),
+    point(-13, 30),
+    point(-9, 24),
+  ];
+  bellGfx.fillStyle(0x3b2a1a, 1);
+  bellGfx.fillPoints(bellBody, true);
+  bellGfx.lineStyle(1.4, 0x64748b, 0.55);
+  bellGfx.strokePoints(bellBody, true);
+
+  // Трещина, сквозь которую пробивается тлеющий свет.
+  bellGfx.lineStyle(1, 0xfbbf24, 0.7);
+  bellGfx.beginPath();
+  bellGfx.moveTo(4, 4);
+  bellGfx.lineTo(1, 12);
+  bellGfx.lineTo(5, 18);
+  bellGfx.lineTo(2, 27);
+  bellGfx.strokePath();
+
+  // Язык колокола.
+  bellGfx.fillStyle(0x1e293b, 1);
+  bellGfx.fillCircle(0, 30, 2.4);
+
+  const bellGlow = scene.add
+    .image(0, 18, glowKey)
+    .setDisplaySize(34, 34)
+    .setTint(0xfbbf24)
+    .setAlpha(0.22)
+    .setBlendMode(Phaser.BlendModes.ADD);
+
+  bell.add([chain, bellGlow, bellGfx]);
+  body.add(bell);
+
+  scene.tweens.add({
+    targets: bell,
+    rotation: 0.16,
+    duration: 1500,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+  scene.tweens.add({
+    targets: bellGlow,
+    alpha: 0.1,
+    scale: 0.85,
+    duration: 900,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+
+  // Глаза под капюшоном.
+  body.add([
+    createGlowingEye(scene, -7, -34, 7, 3.2, 0xfbbf24, 0.12, true),
+    createGlowingEye(scene, 4, -34, 7, 3.2, 0xfbbf24, -0.12, true),
+  ]);
+
+  // Хлопья пепла поднимаются от подола.
+  for (let i = 0; i < 4; i++) {
+    const ash = scene.add.circle(-18 + i * 12, 60, 1.6, 0xd6d3d1, 0);
+    body.add(ash);
+    scene.tweens.add({
+      targets: ash,
+      y: ash.y - 54,
+      x: ash.x + (i % 2 === 0 ? 6 : -6),
+      alpha: { from: 0.4, to: 0 },
+      duration: 2400 + i * 300,
+      delay: i * 500,
+      repeat: -1,
+      ease: 'Sine.easeOut',
+    });
+  }
+
+  root.add(body);
+
+  scene.tweens.add({
+    targets: body,
+    y: -3,
+    rotation: 0.008,
+    duration: 2400,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+
+  return root;
+}
+
+/**
+ * Разлом под ногами монстра: тёмное пятно с цветным ободком и мягким светом.
+ * Живёт в слое арки, поэтому маска арки обрезает его по краям.
+ */
+function createArchRift(
+  scene: Phaser.Scene,
+  layer: Phaser.GameObjects.Container,
+  x: number,
+  y: number,
+  color: number
+): void {
+  const glowKey = ensureGlowTexture(scene);
+  const rift = scene.add.container(x, y);
+
+  const glow = scene.add
+    .image(0, 0, glowKey)
+    .setDisplaySize(120, 46)
+    .setTint(color)
+    .setAlpha(0.3)
+    .setBlendMode(Phaser.BlendModes.ADD);
+
+  const gfx = scene.add.graphics();
+  gfx.fillStyle(0x02040a, 0.75);
+  gfx.fillEllipse(0, 0, 92, 26);
+  gfx.lineStyle(1.5, color, 0.55);
+  gfx.strokeEllipse(0, 0, 92, 26);
+  gfx.lineStyle(1, color, 0.35);
+  gfx.strokeEllipse(0, 0, 64, 16);
+
+  rift.add([glow, gfx]);
+  layer.add(rift);
+  rift.setScale(0.4, 0.6).setAlpha(0);
+
+  scene.tweens.add({
+    targets: rift,
+    scaleX: 1.05,
+    scaleY: 1,
+    alpha: 0.85,
+    duration: 420,
+    ease: 'Cubic.easeOut',
+    yoyo: true,
+    hold: 220,
+    onComplete: () => rift.destroy(),
+  });
+}
+
+/**
+ * Лёгкая дымка у подножия центральной арки: монстр читается внутри проёма,
+ * а не поверх него. Рисуется после каменной рамки, поэтому ложится спереди.
+ */
+function createArchMist(
+  scene: Phaser.Scene,
+  parent: Phaser.GameObjects.Container
+): void {
+  const glowKey = ensureGlowTexture(scene);
+  const baseY = CENTER_ARCH.top + CENTER_ARCH.width / 2 + 255;
+
+  for (let i = 0; i < 3; i++) {
+    const mist = scene.add
+      .image(CENTER_ARCH.x + (i - 1) * 46, baseY - i * 6, glowKey)
+      .setDisplaySize(180 - i * 24, 56 - i * 8)
+      .setTint(0x94a3b8)
+      .setAlpha(0.05 - i * 0.008)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    parent.add(mist);
+
+    scene.tweens.add({
+      targets: mist,
+      x: mist.x + (i % 2 === 0 ? 18 : -18),
+      alpha: 0.08 - i * 0.008,
+      duration: 5200 + i * 900,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
 }
 
 /**
@@ -1183,9 +1459,14 @@ function setupCentralArchMonsters(
 
     isMonsterActive = true;
 
-    const variants = [createAshLord, createCrimsonInquisitor, createEchoWraith];
-    const pickedCreator = Phaser.Utils.Array.GetRandom(variants);
-    const monster = pickedCreator(scene);
+    const variants = [
+      { create: createAshLord, color: 0xf59e0b },
+      { create: createCrimsonInquisitor, color: 0xef4444 },
+      { create: createEchoWraith, color: 0x38bdf8 },
+      { create: createEmberBellringer, color: 0xd97706 },
+    ];
+    const picked = Phaser.Utils.Array.GetRandom(variants);
+    const monster = picked.create(scene);
 
     // ТОЛЬКО 3 позиции на уровне земли (без зависания под потолком):
     // 0: Левый угол (выходит из-за левой колонны)
@@ -1228,6 +1509,10 @@ function setupCentralArchMonsters(
     monster.setAlpha(0);
     monsterLayer.add(monster);
 
+    // Разлом раскрывается под ногами раньше, чем монстр поднимется.
+    const feetY = targetY + 96 * monster.scaleY;
+    createArchRift(scene, monsterLayer, targetX, feetY, picked.color);
+
     scene.tweens.chain({
       targets: monster,
       tweens: [
@@ -1251,6 +1536,7 @@ function setupCentralArchMonsters(
           alpha: 0,
           duration: 1600,
           ease: 'Sine.easeIn',
+          onStart: () => createArchRift(scene, monsterLayer, targetX, feetY, picked.color),
           onComplete: () => {
             monster.destroy();
             isMonsterActive = false;
@@ -1313,6 +1599,9 @@ export function drawHubBackground(
   drawFloor(archBorders, width, height);
   drawCampFloorDetails(archBorders, width, height);
   parent.add(archBorders);
+
+  // Передняя дымка у подножия центральной арки: монстр остаётся внутри проёма.
+  createArchMist(scene, parent);
 
   // 4. Фоновый туман: мягкие градиентные пятна вместо эллипсов.
   // У эллипса сплошная заливка и жёсткая граница, поэтому он читался

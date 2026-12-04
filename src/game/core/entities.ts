@@ -13,9 +13,12 @@ export interface EnemyEntity {
   config: EnemyConfig | BossConfig;
   behavior: EnemyBehavior;
   container: Phaser.GameObjects.Container;
+  /** Внутренний контейнер тела: покачивание и отклик на попадание. */
+  figure: Phaser.GameObjects.Container;
   bodyShape: Phaser.GameObjects.Shape;
   eyes: Phaser.GameObjects.Arc[];
   glow?: Phaser.GameObjects.Arc;
+  eliteRing?: Phaser.GameObjects.Arc;
   hpBar?: Phaser.GameObjects.Rectangle;
   hpBarBack?: Phaser.GameObjects.Rectangle;
   x: number;

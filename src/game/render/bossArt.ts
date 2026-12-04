@@ -29,7 +29,13 @@ export function createBossVisual(
   const visual = buildBossVisual(scene, key, cfg, x, y);
   // Мягкий блик внутри тела: детали брони читаются на объёме.
   addVolume(visual.container, visual.bodyShape, shade(cfg.bodyColor, 52), 0.2);
-  return visual;
+
+  // Как и у обычных врагов, тело живёт во внутреннем контейнере.
+  const figure = scene.add.container(0, 0);
+  figure.add(visual.container.list.slice());
+  visual.container.add(figure);
+
+  return { ...visual, figure };
 }
 
 function buildBossVisual(
@@ -38,7 +44,7 @@ function buildBossVisual(
   cfg: BossConfig,
   x: number,
   y: number
-): EnemyVisual {
+): Omit<EnemyVisual, 'figure'> {
   // Босс остаётся видимым даже вне круга света: иначе его атаки читаются хуже.
   const container = scene.add.container(x, y).setDepth(21);
   const eyes: Phaser.GameObjects.Arc[] = [];

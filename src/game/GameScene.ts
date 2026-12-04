@@ -53,6 +53,7 @@ import {
   createFlashEffect,
   createHitSpark,
   createShotFlash,
+  createSpawnEffect,
   showFloatingText,
   showMasteryNotice,
   showPhaseNotice,
@@ -1507,6 +1508,18 @@ export class GameScene extends Phaser.Scene {
     track('mastery_boon', { location: this.levelIndex + 1, boon: boon.key });
   }
 
+  /** Короткое «проявление» врага: модель вырастает из разлома. */
+  private playSpawnAppear(container: Phaser.GameObjects.Container): void {
+    container.setAlpha(0).setScale(0.55);
+    this.tweens.add({
+      targets: container,
+      alpha: 1,
+      scale: 1,
+      duration: 280,
+      ease: 'Back.easeOut',
+    });
+  }
+
   private spawnEnemy(type: EnemyTypeKey): void {
     // Скорость берём из конфига на момент спавна: испытание «Быстрые тени»
     // действует только на этот спуск и не меняет общий конфиг.
@@ -1528,14 +1541,19 @@ export class GameScene extends Phaser.Scene {
       visual.hpBarBack.setPosition(crack.x, crack.y - cfg.radius - 14);
     }
 
+    createSpawnEffect(this, crack.x, crack.y, cfg.strokeColor);
+    this.playSpawnAppear(visual.container);
+
     this.enemies.push({
       type,
       config: cfg,
       behavior: cfg.behavior,
       container: visual.container,
+      figure: visual.figure,
       bodyShape: visual.bodyShape,
       eyes: visual.eyes,
       glow: visual.glow,
+      eliteRing: visual.eliteRing,
       hpBar: visual.hpBar,
       hpBarBack: visual.hpBarBack,
       x: crack.x,
@@ -1567,14 +1585,19 @@ export class GameScene extends Phaser.Scene {
     const spawnY = HEIGHT * 0.3;
     const visual = createBossVisual(this, key, cfg, spawnX, spawnY);
 
+    createSpawnEffect(this, spawnX, spawnY, cfg.strokeColor, 20);
+    this.playSpawnAppear(visual.container);
+
     this.enemies.push({
       type: key,
       config: cfg,
       behavior: 'BOSS',
       container: visual.container,
+      figure: visual.figure,
       bodyShape: visual.bodyShape,
       eyes: visual.eyes,
       glow: visual.glow,
+      eliteRing: visual.eliteRing,
       x: spawnX,
       y: spawnY,
       hp: cfg.hp,
@@ -1678,6 +1701,16 @@ export class GameScene extends Phaser.Scene {
           }
 
           createHitSpark(this, e.x, e.y);
+
+          // Короткий отклик на попадание: тело чуть встряхивается.
+          this.tweens.killTweensOf(e.figure);
+          e.figure.setScale(1.12);
+          this.tweens.add({
+            targets: e.figure,
+            scale: 1,
+            duration: 90,
+            ease: 'Quad.easeOut',
+          });
         }
       }
 
@@ -1710,6 +1743,61 @@ export class GameScene extends Phaser.Scene {
       const barY = e.y - e.config.radius - 14;
       e.hpBar.setPosition(e.x - maxWidth / 2, barY);
       e.hpBarBack?.setPosition(e.x, barY);
+    }
+
+    // Лёгкое «дыхание» тела: у каждого типа свой ритм. Движение чисто
+    // визуальное и не влияет на позицию, поворот и коллизии врага.
+    const t = time * 0.001;
+    const phase = (e.x * 0.013 + e.y * 0.017) % (Math.PI * 2);
+    const baseType = e.type.startsWith('ELITE_') ? e.type.slice('ELITE_'.length) : e.type;
+
+    let sway = Math.sin(t * 2.6 + phase) * 1.1;
+    let wobble = Math.sin(t * 1.8 + phase) * 0.015;
+
+    switch (baseType) {
+      case 'HOUND':
+        sway = Math.sin(t * 9 + phase) * 1.6;
+        wobble = Math.sin(t * 7 + phase) * 0.02;
+        break;
+      case 'SWARMER':
+        sway = Math.sin(t * 11 + phase) * 1.8;
+        wobble = Math.sin(t * 9 + phase) * 0.03;
+        break;
+      case 'WATCHER':
+      case 'SHARD':
+      case 'FROST_REAPER':
+        sway = Math.sin(t * 2.2 + phase) * 2.8;
+        wobble = Math.sin(t * 1.5 + phase) * 0.01;
+        break;
+      case 'BRUTE':
+      case 'SLAG':
+        sway = Math.abs(Math.sin(t * 3.6 + phase)) * 1.3;
+        wobble = Math.sin(t * 3.6 + phase) * 0.012;
+        break;
+    }
+
+    e.figure.y = sway;
+    e.figure.rotation = wobble;
+
+    const eyePulse = 1 + Math.sin(t * 4.2 + phase) * 0.1;
+    e.eyes.forEach((eye) => eye.setScale(eyePulse));
+
+    if (e.eliteRing) {
+      const elitePulse = Math.sin(t * 3.4 + phase);
+      e.eliteRing.setScale(1 + elitePulse * 0.06);
+      e.eliteRing.setAlpha(0.45 + elitePulse * 0.15);
+    }
+
+    // Дальний враг перед выстрелом разгорается: телеграф атаки.
+    if (e.behavior === 'RANGED' && e.glow) {
+      if (e.attackTimer > 0 && e.attackTimer < 0.4) {
+        const charge = 1 - e.attackTimer / 0.4;
+        e.glow.setScale(1 + charge * 0.55);
+        e.glow.setAlpha(0.7 + charge * 0.3);
+      } else {
+        e.glow.setScale(1);
+        e.glow.setAlpha(1);
+      }
     }
 
     // Мученик пульсирует перед взрывом.

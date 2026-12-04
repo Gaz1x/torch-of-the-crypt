@@ -72,6 +72,63 @@ export function createShotFlash(scene: Phaser.Scene, x: number, y: number): void
   });
 }
 
+/** Вспышка разлома в момент появления врага: кольцо, искры и дымок. */
+export function createSpawnEffect(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  color: number,
+  depth = 8
+): void {
+  const ring = scene.add
+    .circle(x, y, 12, color, 0.5)
+    .setDepth(depth)
+    .setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({
+    targets: ring,
+    scale: 2.3,
+    alpha: 0,
+    duration: 320,
+    ease: 'Quad.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+
+  const flash = scene.add.circle(x, y, 8, 0xffffff, 0.55).setDepth(depth + 1);
+  scene.tweens.add({
+    targets: flash,
+    scale: 1.8,
+    alpha: 0,
+    duration: 180,
+    onComplete: () => flash.destroy(),
+  });
+
+  for (let i = 0; i < 5; i++) {
+    const angle = (Math.PI * 2 * i) / 5 + Math.random() * 0.5;
+    const spark = scene.add
+      .rectangle(x, y, 6, 1.4, color)
+      .setRotation(angle)
+      .setDepth(depth + 1);
+
+    scene.tweens.add({
+      targets: spark,
+      x: x + Math.cos(angle) * Phaser.Math.Between(14, 24),
+      y: y + Math.sin(angle) * Phaser.Math.Between(14, 24),
+      alpha: 0,
+      duration: 240,
+      onComplete: () => spark.destroy(),
+    });
+  }
+
+  const smoke = scene.add.circle(x, y, 10, color, 0.18).setDepth(depth);
+  scene.tweens.add({
+    targets: smoke,
+    scale: 1.8,
+    alpha: 0,
+    duration: 380,
+    onComplete: () => smoke.destroy(),
+  });
+}
+
 /**
  * Смерть врага: дым, искры, угли и короткое расходящееся кольцо.
  * `intensity` повышает плотность частиц для элит (1.5) и боссов (2),

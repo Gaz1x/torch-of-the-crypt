@@ -24,9 +24,12 @@ import {
 
 export interface EnemyVisual {
   container: Phaser.GameObjects.Container;
+  /** Внутренний контейнер тела: покачивание и отклик на попадание. */
+  figure: Phaser.GameObjects.Container;
   bodyShape: Phaser.GameObjects.Shape;
   eyes: Phaser.GameObjects.Arc[];
   glow?: Phaser.GameObjects.Arc;
+  eliteRing?: Phaser.GameObjects.Arc;
   hpBar?: Phaser.GameObjects.Rectangle;
   hpBarBack?: Phaser.GameObjects.Rectangle;
 }
@@ -104,6 +107,7 @@ export function createEnemyVisual(
   const eyes: Phaser.GameObjects.Arc[] = [];
   let bodyShape: Phaser.GameObjects.Shape;
   let glow: Phaser.GameObjects.Arc | undefined;
+  let eliteRing: Phaser.GameObjects.Arc | undefined;
   let hpBar: Phaser.GameObjects.Rectangle | undefined;
   let hpBarBack: Phaser.GameObjects.Rectangle | undefined;
 
@@ -1033,12 +1037,18 @@ export function createEnemyVisual(
 
   // Элита получает тонкую яркую оболочку поверх тела.
   if (cfg.elite) {
-    const eliteRing = scene.add
+    eliteRing = scene.add
       .circle(0, 0, cfg.radius + 5, 0x000000, 0)
       .setStrokeStyle(2, cfg.lightStrokeColor, 0.6)
       .setBlendMode(Phaser.BlendModes.ADD);
     container.add(eliteRing);
   }
 
-  return { container, bodyShape, eyes, glow, hpBar, hpBarBack };
+  // Всё тело переезжает во внутренний контейнер: сцена может покачивать его,
+  // не задевая позицию, поворот и масштаб самого врага.
+  const figure = scene.add.container(0, 0);
+  figure.add(container.list.slice());
+  container.add(figure);
+
+  return { container, figure, bodyShape, eyes, glow, eliteRing, hpBar, hpBarBack };
 }

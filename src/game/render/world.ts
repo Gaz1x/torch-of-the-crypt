@@ -338,7 +338,9 @@ export function drawCryptEnvironment(scene: Phaser.Scene, levelIndex = 0): World
   ];
 
   drawFloor(bg, WIDTH, HEIGHT, theme);
+  drawFloorWear(bg, WIDTH, HEIGHT, theme);
   drawWalls(bg, WIDTH, HEIGHT, theme);
+  drawWallDetails(bg, WIDTH, HEIGHT, theme);
   drawEmblem(bg, WIDTH / 2, HEIGHT / 2, theme);
   drawDecor(bg, WIDTH, HEIGHT, theme);
   drawCrackPits(bg, cracks, theme);
@@ -346,6 +348,8 @@ export function drawCryptEnvironment(scene: Phaser.Scene, levelIndex = 0): World
   roots.push(...createCrackGlows(scene, cracks, theme));
 
   const torches = createWallTorches(scene, WIDTH, HEIGHT, theme, roots);
+  roots.push(...createTorchLightPools(scene, torches, theme));
+  roots.push(...createSwayingChains(scene, WIDTH, theme));
 
   const fog = createFog(scene, WIDTH, HEIGHT, theme);
   // Туман разнесён на два слоя: дальний движется еле заметно, ближний —
@@ -446,6 +450,178 @@ function drawFloor(
     const inset = WALL + i * 7;
     g.lineStyle(7, 0x000000, 0.16 - i * 0.028);
     g.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+  }
+}
+
+/** Потёртости пола: сколы у стен и тематические пятна по краям арены. */
+function drawFloorWear(
+  g: Phaser.GameObjects.Graphics,
+  width: number,
+  height: number,
+  theme: MapTheme
+): void {
+  const margin = WALL + 14;
+
+  // Мелкие сколы и выбоины вдоль стен: пол не выглядит «налитым».
+  for (let i = 0; i < 26; i++) {
+    const side = i % 4;
+    const alongX = ((i * 97) % Math.max(1, width - margin * 2)) + margin;
+    const alongY = ((i * 97) % Math.max(1, height - margin * 2)) + margin;
+    const offset = 5 + ((i * 13) % 13);
+    let x = alongX;
+    let y = margin + offset;
+    let w = 9 + (i % 5) * 3;
+    let h = 4;
+
+    if (side === 1) {
+      y = height - margin - offset;
+    } else if (side === 2) {
+      x = margin + offset;
+      y = alongY;
+      w = 4;
+      h = 9 + (i % 4) * 3;
+    } else if (side === 3) {
+      x = width - margin - offset;
+      y = alongY;
+      w = 4;
+      h = 9 + (i % 4) * 3;
+    }
+
+    g.fillStyle(theme.bevelDark, 0.26);
+    g.fillEllipse(x, y, w, h);
+  }
+
+  // Пятна у краёв: мох, вода, пепел, иней или жилы — по теме локации.
+  const spots = [
+    { x: 0.1, y: 0.22 },
+    { x: 0.9, y: 0.22 },
+    { x: 0.1, y: 0.5 },
+    { x: 0.9, y: 0.5 },
+    { x: 0.1, y: 0.78 },
+    { x: 0.9, y: 0.78 },
+  ] as const;
+
+  for (const spot of spots) {
+    drawFloorStain(g, width * spot.x, height * spot.y, theme);
+  }
+
+  // Длинные трещины, уходящие от краёв к центру, но не заходящие в бой.
+  for (const [x1, y1, x2, y2] of [
+    [0.2, 0.32, 0.31, 0.42],
+    [0.8, 0.32, 0.69, 0.42],
+    [0.2, 0.68, 0.31, 0.58],
+    [0.8, 0.68, 0.69, 0.58],
+  ] as const) {
+    const ax = width * x1;
+    const ay = height * y1;
+    const bx = width * x2;
+    const by = height * y2;
+    const mx = (ax + bx) / 2 + 6;
+    const my = (ay + by) / 2 - 5;
+
+    g.lineStyle(1.5, theme.bevelDark, 0.35);
+    g.beginPath();
+    g.moveTo(ax, ay);
+    g.lineTo(mx, my);
+    g.lineTo(bx, by);
+    g.strokePath();
+    g.lineStyle(1, theme.bevelLight, 0.12);
+    g.lineBetween(ax, ay, mx, my);
+  }
+
+  // Россыпь мелких камней у трещин.
+  for (const [fx, fy] of [
+    [0.26, 0.34],
+    [0.74, 0.66],
+  ] as const) {
+    const cx = width * fx;
+    const cy = height * fy;
+
+    for (let k = 0; k < 4; k++) {
+      const dx = (k - 1.5) * 9;
+      const dy = (k % 2) * 5 - 2;
+      g.fillStyle(theme.bevelLight, 0.16);
+      g.fillRect(cx + dx, cy + dy, 7, 5);
+      g.lineStyle(1, theme.bevelDark, 0.5);
+      g.strokeRect(cx + dx, cy + dy, 7, 5);
+    }
+  }
+}
+
+/** Одно тематическое пятно на полу. Держим низкую альфу, чтобы не мешать бою. */
+function drawFloorStain(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  theme: MapTheme
+): void {
+  g.fillStyle(theme.decorAccent, 0.05);
+  g.fillEllipse(x, y, 86, 24);
+
+  switch (theme.decor) {
+    case 'kelp': {
+      g.fillStyle(theme.crackGlow, 0.06);
+      g.fillEllipse(x, y, 58, 15);
+      g.lineStyle(1, theme.decorAccent, 0.14);
+      for (let i = 0; i < 3; i++) {
+        const bx = x - 18 + i * 16;
+        g.beginPath();
+        g.moveTo(bx, y + 6);
+        g.lineTo(bx + 5, y);
+        g.lineTo(bx + 2, y - 6);
+        g.strokePath();
+      }
+      return;
+    }
+    case 'frost': {
+      g.lineStyle(1, theme.decorAccent, 0.16);
+      for (let i = 0; i < 4; i++) {
+        const angle = (Math.PI / 4) * i + 0.3;
+        g.lineBetween(
+          x + Math.cos(angle) * 6,
+          y + Math.sin(angle) * 3,
+          x + Math.cos(angle) * 26,
+          y + Math.sin(angle) * 12
+        );
+      }
+      return;
+    }
+    case 'veins': {
+      g.lineStyle(1.5, theme.decorAccent, 0.14);
+      g.beginPath();
+      g.moveTo(x - 26, y + 4);
+      g.lineTo(x - 8, y);
+      g.lineTo(x + 8, y + 5);
+      g.lineTo(x + 26, y - 2);
+      g.moveTo(x - 8, y);
+      g.lineTo(x - 2, y - 8);
+      g.strokePath();
+      return;
+    }
+    case 'bones': {
+      g.lineStyle(2, theme.decorAccent, 0.18);
+      g.lineBetween(x - 20, y + 3, x - 2, y - 2);
+      g.lineBetween(x + 4, y + 5, x + 20, y + 1);
+      g.fillStyle(theme.decorAccent, 0.18);
+      g.fillCircle(x - 22, y + 3, 2.4);
+      g.fillCircle(x - 1, y - 2, 2.4);
+      return;
+    }
+    case 'ash': {
+      g.fillStyle(0x3f3f46, 0.14);
+      g.fillEllipse(x, y + 2, 66, 18);
+      g.fillStyle(theme.decorAccent, 0.14);
+      for (let i = 0; i < 5; i++) {
+        g.fillCircle(x - 24 + i * 12, y + ((i * 7) % 9) - 4, 1.4);
+      }
+      return;
+    }
+    default: {
+      g.fillStyle(theme.decorAccent, 0.12);
+      for (let i = 0; i < 5; i++) {
+        g.fillCircle(x - 26 + i * 13, y + ((i * 5) % 11) - 5, 1.6);
+      }
+    }
   }
 }
 
@@ -648,6 +824,87 @@ function drawWalls(
   g.strokeRect(WALL - 1, WALL - 1, width - WALL * 2 + 2, height - WALL * 2 + 2);
   g.lineStyle(1, theme.accent, 0.18);
   g.strokeRect(WALL + 4, WALL + 4, width - WALL * 2 - 8, height - WALL * 2 - 8);
+}
+
+/** Архитектурные детали стен: пилястры, ниши, контрфорсы и потёртости. */
+function drawWallDetails(
+  g: Phaser.GameObjects.Graphics,
+  width: number,
+  height: number,
+  theme: MapTheme
+): void {
+  // Пилястры по углам: визуальные опоры свода.
+  const pilaster = 30;
+  const corners = [
+    { x: 0, y: 0 },
+    { x: width - pilaster, y: 0 },
+    { x: 0, y: height - pilaster },
+    { x: width - pilaster, y: height - pilaster },
+  ];
+
+  for (const corner of corners) {
+    g.fillStyle(theme.wall, 1);
+    g.fillRect(corner.x, corner.y, pilaster, pilaster);
+    g.fillStyle(theme.bevelLight, 0.14);
+    g.fillRect(corner.x + 3, corner.y + 3, pilaster - 6, 3);
+    g.fillStyle(theme.bevelDark, 0.45);
+    g.fillRect(corner.x + pilaster - 4, corner.y + 3, 3, pilaster - 6);
+    g.lineStyle(1, theme.accent, 0.18);
+    g.strokeRect(corner.x + 2, corner.y + 2, pilaster - 4, pilaster - 4);
+  }
+
+  // Ниши в верхней стене: тёмные углубления с аркой и короткой цепью.
+  for (const fx of [0.2, 0.5, 0.8]) {
+    const cx = width * fx;
+    const nw = 58;
+    const nh = 30;
+    const nx = cx - nw / 2;
+    const ny = 8;
+
+    g.fillStyle(0x02040a, 0.9);
+    g.fillRect(nx, ny, nw, nh);
+    g.lineStyle(1, theme.accent, 0.22);
+    g.strokeRect(nx, ny, nw, nh);
+    g.beginPath();
+    g.arc(cx, ny + 7, nw / 2 - 5, Math.PI, 0, false);
+    g.strokePath();
+
+    g.lineStyle(1, theme.bevelLight, 0.18);
+    for (let link = 0; link < 3; link++) {
+      g.strokeEllipse(cx, ny + 13 + link * 5, 3, 5);
+    }
+  }
+
+  // Контрфорсы в нижней стене: ритм опор по периметру.
+  for (let x = 180; x < width - 120; x += 280) {
+    g.fillStyle(theme.wall, 1);
+    g.fillRect(x, height - WALL + 6, 44, WALL - 12);
+    g.fillStyle(theme.bevelLight, 0.12);
+    g.fillRect(x + 3, height - WALL + 8, 38, 3);
+    g.lineStyle(1, theme.accent, 0.16);
+    g.strokeRect(x + 1, height - WALL + 5, 42, WALL - 10);
+  }
+
+  // Трещины на кладке и мох у внутренней кромки.
+  for (const [cx, cy, length] of [
+    [width * 0.28, 18, 14],
+    [width * 0.72, 26, 11],
+    [width * 0.46, height - 30, 13],
+    [width * 0.62, height - 18, 10],
+  ] as const) {
+    g.lineStyle(1, theme.bevelDark, 0.55);
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.lineTo(cx + length * 0.45, cy + length * 0.3);
+    g.lineTo(cx + length, cy + length * 0.12);
+    g.strokePath();
+  }
+
+  g.fillStyle(theme.decorAccent, 0.06);
+  for (let x = 70; x < width; x += 150) {
+    g.fillEllipse(x, WALL + 2, 42, 6);
+    g.fillEllipse(x + 32, height - WALL - 2, 36, 5);
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -915,6 +1172,10 @@ const DECOR_SPOTS = [
   { x: 0.83, y: 0.2 },
   { x: 0.17, y: 0.8 },
   { x: 0.83, y: 0.8 },
+  { x: 0.3, y: 0.13 },
+  { x: 0.7, y: 0.13 },
+  { x: 0.3, y: 0.87 },
+  { x: 0.7, y: 0.87 },
 ] as const;
 
 function drawDecor(
@@ -1178,6 +1439,61 @@ function createWallTorches(
 
   // Свет точечных источников чуть выше чаши.
   return positions.map((p) => ({ x: p.x, y: p.y - 10 }));
+}
+
+/** Мягкие пятна света на полу под настенными факелами. Только визуал. */
+function createTorchLightPools(
+  scene: Phaser.Scene,
+  torches: WorldCrack[],
+  theme: MapTheme
+): Phaser.GameObjects.Ellipse[] {
+  return torches.map((torch, index) => {
+    const pool = scene.add
+      .ellipse(torch.x, torch.y + 30, 140, 42, theme.torch.glow, 0.05)
+      .setDepth(1)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    scene.tweens.add({
+      targets: pool,
+      alpha: 0.09,
+      scaleX: 1.12,
+      duration: 1700 + index * 120,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    return pool;
+  });
+}
+
+/** Короткие цепи в верхних углах: медленно качаются на крюках. */
+function createSwayingChains(
+  scene: Phaser.Scene,
+  width: number,
+  theme: MapTheme
+): Phaser.GameObjects.Container[] {
+  return [0.12, 0.88].map((fx, index) => {
+    const chain = scene.add.container(width * fx, WALL - 2).setDepth(4);
+    const links = scene.add.graphics();
+
+    for (let link = 0; link < 5; link++) {
+      links.lineStyle(2, theme.bevelLight, 0.35);
+      links.strokeEllipse(0, link * 9, 6, 10);
+    }
+
+    chain.add(links);
+    scene.tweens.add({
+      targets: chain,
+      rotation: (index === 0 ? 1 : -1) * 0.05,
+      duration: 2400 + index * 400,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    return chain;
+  });
 }
 
 function createTorch(

@@ -34,6 +34,131 @@ function drawStoneWall(graphics: Phaser.GameObjects.Graphics, width: number): vo
   }
 }
 
+/** Детали стен лагеря: паутина, трещины и мох у основания. */
+function drawCampWallDetails(graphics: Phaser.GameObjects.Graphics, width: number): void {
+  // Паутина в плечах боковых арок.
+  for (const arch of [ARCHES[0], ARCHES[2]]) {
+    const sx = arch.x - arch.width / 2 + 14;
+    const sy = arch.top + 18;
+    graphics.lineStyle(1, 0x94a3b8, 0.12);
+    for (let i = 0; i < 3; i++) {
+      graphics.lineBetween(sx, sy + i * 10, sx + 40 - i * 8, sy);
+    }
+    graphics.lineBetween(sx, sy, sx + 18, sy + 26);
+  }
+
+  // Трещины на свободной кладке над арками и у пола.
+  graphics.lineStyle(1, 0x02040a, 0.5);
+  for (const [cx, cy, length] of [
+    [560, 188, 16],
+    [700, 194, 12],
+    [840, 186, 14],
+    [120, 520, 18],
+  ] as const) {
+    graphics.beginPath();
+    graphics.moveTo(cx, cy);
+    graphics.lineTo(cx + length * 0.45, cy + length * 0.35);
+    graphics.lineTo(cx + length, cy + length * 0.1);
+    graphics.strokePath();
+  }
+
+  // Мох у основания стены.
+  graphics.fillStyle(0x1f3a2a, 0.16);
+  for (let x = 40; x < width; x += 120) {
+    graphics.fillEllipse(x, 586, 38, 7);
+  }
+}
+
+/** Знамёна на колоннах: рисуются поверх колонн, но вне центральной арки. */
+function drawCampBanners(graphics: Phaser.GameObjects.Graphics): void {
+  for (const [x, tilt] of [
+    [480, 1],
+    [790, -1],
+  ] as const) {
+    graphics.fillStyle(0x4a2626, 1);
+    graphics.fillRect(x - 15, 210, 30, 92);
+    graphics.fillStyle(0x5a2d2d, 1);
+    graphics.fillTriangle(x - 15, 302, x + 15, 302, x, 318);
+    graphics.lineStyle(1, 0x8a6a3b, 0.9);
+    graphics.strokeRect(x - 15, 210, 30, 92);
+    graphics.lineStyle(2, 0x3f2a16, 1);
+    graphics.lineBetween(x - 19, 204, x - 19, 318);
+
+    graphics.fillStyle(0xf0c674, 0.65);
+    graphics.fillPoints(
+      [point(x, 232), point(x + 7, 244), point(x, 256), point(x - 7, 244)],
+      true
+    );
+    graphics.lineStyle(1, 0xf0c674, 0.3);
+    graphics.lineBetween(x - 11 + tilt, 268, x + 11 + tilt, 268);
+  }
+}
+
+/** Выбоины, мох и солома на полу лагеря. */
+function drawCampFloorDetails(
+  graphics: Phaser.GameObjects.Graphics,
+  width: number,
+  height: number
+): void {
+  graphics.fillStyle(0x0b1220, 0.6);
+  for (let i = 0; i < 18; i++) {
+    const x = 40 + ((i * 137) % (width - 80));
+    const y = 602 + ((i * 53) % Math.max(1, height - 622));
+    graphics.fillEllipse(x, y, 8 + (i % 4) * 4, 3);
+  }
+
+  graphics.fillStyle(0x1f3a2a, 0.14);
+  for (let x = 50; x < width; x += 110) {
+    graphics.fillEllipse(x, 592, 34, 7);
+  }
+
+  // Солома вокруг лагеря.
+  graphics.lineStyle(1, 0x8a6a3b, 0.22);
+  for (let i = 0; i < 24; i++) {
+    const x = 150 + ((i * 41) % 360);
+    const y = 620 + ((i * 23) % 80);
+    graphics.lineBetween(x, y, x + 7, y - 2);
+  }
+
+  // Тёплый отсвет костра на полу.
+  graphics.fillStyle(0xf59e0b, 0.035);
+  graphics.fillEllipse(300, 665, 420, 100);
+}
+
+/** Две цепи в центральной арке: качаются за спинами монстров. */
+function createCampChains(
+  scene: Phaser.Scene,
+  parent: Phaser.GameObjects.Container
+): void {
+  const chains = scene.add.container(0, 0);
+
+  for (const [x, direction] of [
+    [532, 1],
+    [748, -1],
+  ] as const) {
+    const chain = scene.add.container(x, 352);
+    const links = scene.add.graphics();
+
+    for (let link = 0; link < 6; link++) {
+      links.lineStyle(2, 0x475569, 0.55);
+      links.strokeEllipse(0, link * 10, 6, 11);
+    }
+
+    chain.add(links);
+    scene.tweens.add({
+      targets: chain,
+      rotation: direction * 0.04,
+      duration: 2600 + (x % 200),
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+    chains.add(chain);
+  }
+
+  parent.add(chains);
+}
+
 function drawArches(graphics: Phaser.GameObjects.Graphics): void {
   for (const arch of ARCHES) {
     const radius = arch.width / 2;
@@ -462,6 +587,45 @@ function createCampProps(scene: Phaser.Scene): Phaser.GameObjects.Container {
   art.lineStyle(2, 0x334155, 1);
   art.lineBetween(-102, 32, -106, 44);
   art.lineBetween(-82, 32, -78, 44);
+
+  // Ящик с припасами.
+  art.fillStyle(0x3b2a1a, 1);
+  art.fillRect(186, 18, 38, 34);
+  art.fillStyle(0x2a1d12, 1);
+  art.fillRect(186, 18, 38, 5);
+  art.lineStyle(1, 0x6b4423, 0.8);
+  art.strokeRect(186, 18, 38, 34);
+  art.lineStyle(2, 0x64748b, 0.5);
+  art.lineBetween(186, 29, 224, 29);
+  art.lineBetween(186, 42, 224, 42);
+  art.fillStyle(0x94a3b8, 0.7);
+  art.fillCircle(190, 24, 1.4);
+  art.fillCircle(220, 24, 1.4);
+
+  // Бочка.
+  art.fillStyle(0x3b2a1a, 1);
+  art.fillEllipse(246, 32, 30, 42);
+  art.fillStyle(0x2a1d12, 1);
+  art.fillEllipse(246, 13, 30, 12);
+  art.lineStyle(2, 0x64748b, 0.5);
+  art.lineBetween(231, 24, 261, 24);
+  art.lineBetween(231, 40, 261, 40);
+  art.lineStyle(1, 0x5b4126, 0.7);
+  art.lineBetween(238, 14, 238, 50);
+  art.lineBetween(254, 14, 254, 50);
+
+  // Стойка с копьём и топором.
+  art.lineStyle(4, 0x3f2a16, 1);
+  art.lineBetween(-150, -52, -150, 28);
+  art.lineBetween(-170, 22, -130, 22);
+  art.lineStyle(2, 0x94a3b8, 0.8);
+  art.lineBetween(-160, -54, -160, 18);
+  art.fillStyle(0x94a3b8, 0.9);
+  art.fillTriangle(-160, -64, -165, -50, -155, -50);
+  art.lineStyle(2, 0x6b4423, 1);
+  art.lineBetween(-138, -46, -138, 20);
+  art.fillStyle(0x64748b, 0.85);
+  art.fillTriangle(-138, -48, -121, -42, -138, -31);
 
   props.add(art);
 
@@ -1112,6 +1276,7 @@ export function drawHubBackground(
   backGraphics.fillGradientStyle(0x101a2b, 0x101a2b, 0x05070c, 0x05070c, 1);
   backGraphics.fillRect(0, 0, width, height);
   drawStoneWall(backGraphics, width);
+  drawCampWallDetails(backGraphics, width);
 
   for (const arch of ARCHES) {
     const radius = arch.width / 2;
@@ -1123,6 +1288,7 @@ export function drawHubBackground(
   parent.add(backGraphics);
 
   // 2. Слой мерцающих монстров СТРОГО в центральной арке
+  createCampChains(scene, parent);
   setupCentralArchMonsters(scene, parent);
 
   // 3. Каменные рамки арок, колонны и пол (перекрывают края)
@@ -1143,7 +1309,9 @@ export function drawHubBackground(
     archBorders.strokePath();
   }
   drawColumns(archBorders);
+  drawCampBanners(archBorders);
   drawFloor(archBorders, width, height);
+  drawCampFloorDetails(archBorders, width, height);
   parent.add(archBorders);
 
   // 4. Фоновый туман: мягкие градиентные пятна вместо эллипсов.

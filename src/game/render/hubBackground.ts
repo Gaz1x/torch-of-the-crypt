@@ -775,94 +775,164 @@ function createGlowingEye(
   return eye;
 }
 
+interface MonsterFrame {
+  root: Phaser.GameObjects.Container;
+  body: Phaser.GameObjects.Container;
+  gfx: Phaser.GameObjects.Graphics;
+  glowKey: string;
+}
+
+/** Общий каркас монстров арки: контейнеры, тень и ключ свечения. */
+function createMonsterFrame(scene: Phaser.Scene): MonsterFrame {
+  const root = scene.add.container(0, 0);
+  const body = scene.add.container(0, 0);
+  const gfx = scene.add.graphics();
+
+  // Единая тень на полу: все силуэты стоят на одной линии.
+  gfx.fillStyle(0x02040a, 0.55);
+  gfx.fillEllipse(0, 96, 112, 18);
+
+  body.add(gfx);
+  root.add(body);
+
+  return { root, body, gfx, glowKey: ensureGlowTexture(scene) };
+}
+
+/** Очень слабый задний отсвет: не должен читаться как цветное пятно. */
+function createMonsterAura(
+  scene: Phaser.Scene,
+  glowKey: string,
+  tint: number,
+  width: number,
+  height: number,
+  alpha: number
+): Phaser.GameObjects.Image {
+  return scene.add
+    .image(0, -6, glowKey)
+    .setDisplaySize(width, height)
+    .setTint(tint)
+    .setAlpha(alpha)
+    .setBlendMode(Phaser.BlendModes.ADD);
+}
+
+/** Общее «дыхание» корпуса: единый ритм у всех монстров серии. */
+function addMonsterBreathing(
+  scene: Phaser.Scene,
+  body: Phaser.GameObjects.Container,
+  duration: number,
+  tilt: number
+): void {
+  scene.tweens.add({
+    targets: body,
+    y: -3,
+    rotation: tilt,
+    duration,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+}
+
 /**
  * Вариант 1: «Владыка Пепла» (Рогатый Рыцарь Бездны)
  * Лаконичный силуэт: плащ, округлый шлем и два рога. Всё остальное — свет.
  */
 function createAshLord(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const root = scene.add.container(0, 0);
+  const { root, body, gfx, glowKey } = createMonsterFrame(scene);
 
-  const glowKey = ensureGlowTexture(scene);
-  // Единственное свечение за фигурой: детали брони не рисуем намеренно.
-  const backGlow = scene.add
-    .image(0, -8, glowKey)
-    .setDisplaySize(150, 180)
-    .setTint(0xf59e0b)
-    .setAlpha(0.1)
-    .setBlendMode(Phaser.BlendModes.ADD);
-  root.add(backGlow);
+  // Едва заметный янтарный отсвет: только чтобы силуэт не терялся в темноте.
+  root.add(createMonsterAura(scene, glowKey, 0xf59e0b, 130, 158, 0.05));
 
-  const body = scene.add.container(0, 0);
-  const gfx = scene.add.graphics();
-
-  // Тень на полу: привязывает силуэт к земле.
-  gfx.fillStyle(0x02040a, 0.55);
-  gfx.fillEllipse(0, 96, 116, 18);
-
-  // Плащ: плавное расширение книзу.
-  const cloakLeft = quadCurvePoints(-34, -14, -46, 30, -54, 95, 16);
-  const cloakRight = quadCurvePoints(54, 95, 46, 30, 34, -14, 16);
-  const cloakNeck = quadCurvePoints(34, -14, 0, -30, -34, -14, 12);
+  // Плащ: широкие плечи и плавно расширяющийся подол.
+  const cloakLeft = quadCurvePoints(-38, -18, -54, 30, -60, 96, 18);
+  const cloakRight = quadCurvePoints(60, 96, 54, 30, 38, -18, 18);
+  const cloakNeck = quadCurvePoints(38, -18, 0, -36, -38, -18, 14);
   gfx.fillStyle(0x0e1626, 1);
   gfx.fillPoints([...cloakLeft, ...cloakRight, ...cloakNeck], true);
 
-  // Тёплый контражур по левому краю плаща и холодный по правому.
-  gfx.lineStyle(1.8, 0xf59e0b, 0.4);
+  // Тёплый контражур слева, холодный справа.
+  gfx.lineStyle(2, 0xf59e0b, 0.34);
   gfx.strokePoints(cloakLeft, false);
-  gfx.lineStyle(1.4, 0x475569, 0.28);
+  gfx.lineStyle(1.4, 0x475569, 0.22);
   gfx.strokePoints(cloakRight, false);
 
-  // Округлый шлем.
-  gfx.fillStyle(0x111a2a, 1);
-  gfx.fillEllipse(0, -28, 42, 48);
-
-  // Два рога — главная деталь силуэта.
+  // Наплечники расширяют силуэт и держат тяжёлую форму.
   drawCurvedBlade(
     gfx,
-    [-14, -42],
-    [-42, -48],
-    [-36, -86],
-    [-24, -60],
-    [-8, -48],
+    [-34, -20],
+    [-52, -8],
+    [-44, 6],
+    [-38, -6],
+    [-28, -10],
+    0x0a1220,
+    0xfbbf24,
+    0.22
+  );
+  drawCurvedBlade(
+    gfx,
+    [34, -20],
+    [52, -8],
+    [44, 6],
+    [38, -6],
+    [28, -10],
+    0x0a1220,
+    0x475569,
+    0.16
+  );
+
+  // Шлем с поперечным забралом.
+  gfx.fillStyle(0x111a2a, 1);
+  gfx.fillEllipse(0, -42, 44, 48);
+  gfx.fillStyle(0x0a1220, 1);
+  gfx.fillRoundedRect(-15, -49, 30, 13, 5);
+  gfx.lineStyle(1, 0xfbbf24, 0.26);
+  gfx.lineBetween(-11, -42, 11, -42);
+
+  // Два рога — главная деталь силуэта, толще у основания.
+  drawCurvedBlade(
+    gfx,
+    [-13, -54],
+    [-42, -58],
+    [-40, -92],
+    [-24, -68],
+    [-6, -56],
     0x080e18,
     0xfbbf24,
-    0.38
+    0.34
   );
   drawCurvedBlade(
     gfx,
-    [14, -42],
-    [42, -48],
-    [36, -86],
-    [24, -60],
-    [8, -48],
+    [13, -54],
+    [42, -58],
+    [40, -92],
+    [24, -68],
+    [6, -56],
     0x080e18,
     0x475569,
-    0.28
+    0.22
   );
-
-  body.add(gfx);
 
   // Узнаваемая деталь: тлеющая трещина в груди.
   const fissureGlow = scene.add
-    .image(0, 24, glowKey)
-    .setDisplaySize(46, 96)
+    .image(0, 26, glowKey)
+    .setDisplaySize(42, 84)
     .setTint(0xf97316)
-    .setAlpha(0.28)
+    .setAlpha(0.16)
     .setBlendMode(Phaser.BlendModes.ADD);
 
   const fissure = scene.add.graphics();
   const fissurePath: [number, number][] = [
-    [1, -6],
-    [-4, 12],
-    [4, 28],
-    [-2, 46],
-    [2, 60],
+    [1, -2],
+    [-4, 14],
+    [4, 30],
+    [-2, 48],
+    [2, 62],
   ];
-  fissure.lineStyle(3, 0xf97316, 0.55);
+  fissure.lineStyle(3, 0xf97316, 0.5);
   fissure.beginPath();
   fissurePath.forEach(([x, y], i) => (i === 0 ? fissure.moveTo(x, y) : fissure.lineTo(x, y)));
   fissure.strokePath();
-  fissure.lineStyle(1, 0xfef08a, 0.9);
+  fissure.lineStyle(1, 0xfef08a, 0.85);
   fissure.beginPath();
   fissurePath.forEach(([x, y], i) => (i === 0 ? fissure.moveTo(x, y) : fissure.lineTo(x, y)));
   fissure.strokePath();
@@ -871,12 +941,12 @@ function createAshLord(scene: Phaser.Scene): Phaser.GameObjects.Container {
 
   // Угольки поднимаются из трещины.
   for (let i = 0; i < 3; i++) {
-    const ember = scene.add.circle(0, 26 + i * 10, 1.8, 0xfbbf24, 0);
+    const ember = scene.add.circle(0, 26 + i * 10, 1.7, 0xfbbf24, 0);
     body.add(ember);
     scene.tweens.add({
       targets: ember,
-      y: ember.y - 34,
-      alpha: { from: 0.9, to: 0 },
+      y: ember.y - 32,
+      alpha: { from: 0.85, to: 0 },
       duration: 1400 + i * 260,
       delay: i * 420,
       repeat: -1,
@@ -886,7 +956,7 @@ function createAshLord(scene: Phaser.Scene): Phaser.GameObjects.Container {
 
   scene.tweens.add({
     targets: fissureGlow,
-    alpha: 0.16,
+    alpha: 0.1,
     duration: 900,
     yoyo: true,
     repeat: -1,
@@ -894,20 +964,11 @@ function createAshLord(scene: Phaser.Scene): Phaser.GameObjects.Container {
   });
 
   body.add([
-    createGlowingEye(scene, -8, -28, 8, 3.6, 0xfbbf24, 0.15, true),
-    createGlowingEye(scene, 8, -28, 8, 3.6, 0xfbbf24, -0.15, true),
+    createGlowingEye(scene, -7, -42, 7.5, 3.4, 0xfbbf24, 0.14, true),
+    createGlowingEye(scene, 7, -42, 7.5, 3.4, 0xfbbf24, -0.14, true),
   ]);
-  root.add(body);
 
-  scene.tweens.add({
-    targets: body,
-    y: -4,
-    rotation: 0.01,
-    duration: 2100,
-    yoyo: true,
-    repeat: -1,
-    ease: 'Sine.easeInOut',
-  });
+  addMonsterBreathing(scene, body, 2100, 0.01);
 
   return root;
 }
@@ -917,82 +978,77 @@ function createAshLord(scene: Phaser.Scene): Phaser.GameObjects.Container {
  * Высокая мантия и остроконечный капюшон с двумя багровыми глазами.
  */
 function createCrimsonInquisitor(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const root = scene.add.container(0, 0);
+  const { root, body, gfx, glowKey } = createMonsterFrame(scene);
 
-  const glowKey = ensureGlowTexture(scene);
-  const auraGlow = scene.add
-    .image(0, -8, glowKey)
-    .setDisplaySize(150, 190)
-    .setTint(0xef4444)
-    .setAlpha(0.09)
-    .setBlendMode(Phaser.BlendModes.ADD);
-  root.add(auraGlow);
-
-  const body = scene.add.container(0, 0);
-  const gfx = scene.add.graphics();
-
-  // Тень на полу: привязывает силуэт к земле.
-  gfx.fillStyle(0x02040a, 0.55);
-  gfx.fillEllipse(0, 96, 108, 18);
+  // Багровый отсвет минимальный: фигуру держит контражур, а не зарево.
+  root.add(createMonsterAura(scene, glowKey, 0xef4444, 126, 154, 0.04));
 
   // Мантия: узкий высокий силуэт до пола.
-  const robeLeft = quadCurvePoints(-30, -8, -42, 30, -46, 95, 16);
-  const robeRight = quadCurvePoints(46, 95, 42, 30, 30, -8, 16);
+  const robeLeft = quadCurvePoints(-32, -16, -46, 28, -50, 96, 18);
+  const robeRight = quadCurvePoints(50, 96, 46, 28, 32, -16, 18);
+  const robeTop = quadCurvePoints(32, -16, 0, -4, -32, -16, 12);
   gfx.fillStyle(0x0e1524, 1);
-  gfx.fillPoints([...robeLeft, ...robeRight], true);
-  gfx.lineStyle(1.6, 0xef4444, 0.34);
+  gfx.fillPoints([...robeLeft, ...robeRight, ...robeTop], true);
+  gfx.lineStyle(1.8, 0xef4444, 0.3);
   gfx.strokePoints(robeLeft, false);
-  gfx.lineStyle(1.4, 0xef4444, 0.18);
+  gfx.lineStyle(1.3, 0xef4444, 0.16);
   gfx.strokePoints(robeRight, false);
 
-  // Капюшон: плавное сужение к макушке.
-  const hoodLeft = quadCurvePoints(0, -62, -24, -34, -22, 8, 16);
-  const hoodBottom = quadCurvePoints(-22, 8, 0, 18, 22, 8, 10);
-  const hoodRight = quadCurvePoints(22, 8, 24, -34, 0, -62, 16);
+  // Пояс и складки ткани.
+  gfx.fillStyle(0x1b2536, 1);
+  gfx.fillRoundedRect(-24, 18, 48, 8, 3);
+  gfx.lineStyle(1, 0xb08a4a, 0.45);
+  gfx.lineBetween(-22, 22, 22, 22);
+  gfx.lineStyle(1, 0x020409, 0.35);
+  gfx.lineBetween(-12, 30, -16, 92);
+  gfx.lineBetween(14, 30, 18, 92);
+
+  // Высокий плавный капюшон.
+  const hoodLeft = quadCurvePoints(0, -70, -26, -40, -30, -8, 18);
+  const hoodBottom = quadCurvePoints(-30, -8, 0, 6, 30, -8, 12);
+  const hoodRight = quadCurvePoints(30, -8, 26, -40, 0, -70, 18);
   gfx.fillStyle(0x111827, 1);
   gfx.fillPoints([...hoodLeft, ...hoodBottom.slice(1), ...hoodRight.slice(1)], true);
-  gfx.lineStyle(1.6, 0xef4444, 0.36);
+  gfx.lineStyle(1.8, 0xef4444, 0.32);
   gfx.strokePoints(hoodLeft, false);
-  gfx.lineStyle(1.4, 0xef4444, 0.2);
+  gfx.lineStyle(1.3, 0xef4444, 0.18);
   gfx.strokePoints(hoodRight, false);
 
   // Провал внутри капюшона.
   gfx.fillStyle(0x020409, 1);
-  gfx.fillEllipse(0, -22, 26, 34);
-
-  body.add(gfx);
+  gfx.fillEllipse(0, -30, 28, 32);
 
   // Узнаваемая деталь: клинок палача остриём вниз.
-  const blade = scene.add.container(22, -2);
+  const blade = scene.add.container(30, -6);
   const bladeGlow = scene.add
-    .image(0, 38, glowKey)
-    .setDisplaySize(26, 86)
+    .image(0, 40, glowKey)
+    .setDisplaySize(28, 92)
     .setTint(0xef4444)
-    .setAlpha(0.16)
+    .setAlpha(0.12)
     .setBlendMode(Phaser.BlendModes.ADD);
 
   const bladeGfx = scene.add.graphics();
   const bladePts = [
-    point(-3.5, 0),
-    point(3.5, 0),
-    point(2.5, 62),
-    point(0, 76),
-    point(-2.5, 62),
+    point(-4, 0),
+    point(4, 0),
+    point(3, 64),
+    point(0, 80),
+    point(-3, 64),
   ];
   bladeGfx.fillStyle(0x1b2536, 1);
   bladeGfx.fillPoints(bladePts, true);
-  bladeGfx.lineStyle(1.2, 0xef4444, 0.6);
+  bladeGfx.lineStyle(1.2, 0xef4444, 0.55);
   bladeGfx.strokePoints(bladePts, true);
-  bladeGfx.lineStyle(1, 0xf87171, 0.8);
-  bladeGfx.lineBetween(-3, 3, -2, 60);
+  bladeGfx.lineStyle(1, 0xf87171, 0.75);
+  bladeGfx.lineBetween(-3, 4, -2, 62);
 
   // Гарда, рукоять и навершие.
   bladeGfx.fillStyle(0x475569, 1);
-  bladeGfx.fillRect(-9, -4, 18, 3);
+  bladeGfx.fillRoundedRect(-11, -5, 22, 4, 2);
   bladeGfx.fillStyle(0x334155, 1);
-  bladeGfx.fillRect(-2, -16, 4, 13);
+  bladeGfx.fillRect(-2, -17, 4, 13);
   bladeGfx.fillStyle(0xb08a4a, 1);
-  bladeGfx.fillCircle(0, -18, 2.6);
+  bladeGfx.fillCircle(0, -19, 2.6);
 
   blade.add([bladeGlow, bladeGfx]);
 
@@ -1001,8 +1057,8 @@ function createCrimsonInquisitor(scene: Phaser.Scene): Phaser.GameObjects.Contai
   blade.add(bladeGlint);
   scene.tweens.add({
     targets: bladeGlint,
-    y: 58,
-    alpha: { from: 0.8, to: 0 },
+    y: 60,
+    alpha: { from: 0.75, to: 0 },
     duration: 900,
     delay: 1200,
     repeat: -1,
@@ -1022,20 +1078,11 @@ function createCrimsonInquisitor(scene: Phaser.Scene): Phaser.GameObjects.Contai
   });
 
   body.add([
-    createGlowingEye(scene, -6, -22, 8, 3.4, 0xef4444, 0.2, true),
-    createGlowingEye(scene, 6, -22, 8, 3.4, 0xef4444, -0.2, true),
+    createGlowingEye(scene, -6, -30, 7.5, 3.2, 0xef4444, 0.18, true),
+    createGlowingEye(scene, 6, -30, 7.5, 3.2, 0xef4444, -0.18, true),
   ]);
-  root.add(body);
 
-  scene.tweens.add({
-    targets: body,
-    y: -4,
-    rotation: 0.012,
-    duration: 2200,
-    yoyo: true,
-    repeat: -1,
-    ease: 'Sine.easeInOut',
-  });
+  addMonsterBreathing(scene, body, 2200, 0.012);
 
   return root;
 }
@@ -1045,67 +1092,61 @@ function createCrimsonInquisitor(scene: Phaser.Scene): Phaser.GameObjects.Contai
  * Долгая мантия, тонкий обод над головой и кристалл Эхо в руках.
  */
 function createEchoWraith(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const root = scene.add.container(0, 0);
+  const { root, body, gfx, glowKey } = createMonsterFrame(scene);
 
-  const glowKey = ensureGlowTexture(scene);
-  const auraGlow = scene.add
-    .image(0, -6, glowKey)
-    .setDisplaySize(150, 190)
-    .setTint(0x38bdf8)
-    .setAlpha(0.09)
-    .setBlendMode(Phaser.BlendModes.ADD);
-  root.add(auraGlow);
-
-  const body = scene.add.container(0, 0);
-  const gfx = scene.add.graphics();
-
-  // Тень на полу: привязывает силуэт к земле.
-  gfx.fillStyle(0x02040a, 0.5);
-  gfx.fillEllipse(0, 96, 100, 16);
+  // Большого ореола нет: холодный свет держится только на кристалле и кромке.
 
   // Мантия: плавные линии от капюшона к полу.
-  const robeLeft = quadCurvePoints(0, -46, -30, -30, -44, 95, 16);
-  const robeRight = quadCurvePoints(44, 95, 30, -30, 0, -46, 16);
+  const robeLeft = quadCurvePoints(0, -48, -32, -30, -50, 96, 18);
+  const robeRight = quadCurvePoints(50, 96, 32, -30, 0, -48, 18);
   gfx.fillStyle(0x0d1524, 1);
   gfx.fillPoints([...robeLeft, ...robeRight], true);
-  gfx.lineStyle(1.6, 0x38bdf8, 0.34);
+  gfx.lineStyle(1.8, 0x38bdf8, 0.3);
   gfx.strokePoints(robeLeft, false);
-  gfx.lineStyle(1.4, 0x38bdf8, 0.18);
+  gfx.lineStyle(1.2, 0x38bdf8, 0.14);
   gfx.strokePoints(robeRight, false);
 
-  // Тёмный провал капюшона.
-  const hoodLeft = quadCurvePoints(0, -38, -16, -26, -12, -6, 10);
-  const hoodRight = quadCurvePoints(12, -6, 16, -26, 0, -38, 10);
-  gfx.fillStyle(0x020409, 1);
-  gfx.fillPoints([...hoodLeft, point(0, 0), ...hoodRight], true);
+  // Полупрозрачные пряди у подола: призрачная ткань.
+  gfx.lineStyle(1, 0x7dd3fc, 0.12);
+  for (let i = -2; i <= 2; i++) {
+    gfx.beginPath();
+    gfx.moveTo(i * 9, 62);
+    gfx.lineTo(i * 11, 100);
+    gfx.strokePath();
+  }
 
-  // Тонкий обод над головой вместо короны с зубцами.
-  gfx.lineStyle(1.6, 0x38bdf8, 0.4);
+  // Тёмный провал капюшона.
+  const hoodLeft = quadCurvePoints(0, -40, -18, -28, -14, -6, 12);
+  const hoodRight = quadCurvePoints(14, -6, 18, -28, 0, -40, 12);
+  gfx.fillStyle(0x020409, 1);
+  gfx.fillPoints([...hoodLeft, point(0, 2), ...hoodRight], true);
+
+  // Тонкий обод над головой.
+  gfx.lineStyle(1.6, 0x38bdf8, 0.32);
   gfx.beginPath();
-  gfx.arc(0, -44, 26, Math.PI + 0.35, -0.35, false);
+  gfx.arc(0, -46, 25, Math.PI + 0.4, -0.4, false);
   gfx.strokePath();
 
   body.add(gfx);
   body.add([
-    createGlowingEye(scene, -6, -20, 7.5, 3.5, 0x38bdf8, 0.15, false),
-    createGlowingEye(scene, 6, -20, 7.5, 3.5, 0x38bdf8, -0.15, false),
+    createGlowingEye(scene, -6, -22, 7, 3.2, 0x38bdf8, 0.14, false),
+    createGlowingEye(scene, 6, -22, 7, 3.2, 0x38bdf8, -0.14, false),
   ]);
-  root.add(body);
 
-  // Кристалл Эхо в руках: ромб и мягкое свечение.
-  const hands = scene.add.container(0, 16);
+  // Кристалл Эхо в руках: ромб и локальное, приглушённое свечение.
+  const hands = scene.add.container(0, 20);
   const crystal = scene.add.graphics();
-  const crystalPts = [point(0, -10), point(7, 0), point(0, 10), point(-7, 0)];
-  crystal.fillStyle(0x38bdf8, 0.9);
+  const crystalPts = [point(0, -9), point(6, 0), point(0, 9), point(-6, 0)];
+  crystal.fillStyle(0x38bdf8, 0.85);
   crystal.fillPoints(crystalPts, true);
-  crystal.lineStyle(1.2, 0xe0f2fe, 0.8);
+  crystal.lineStyle(1.2, 0xe0f2fe, 0.7);
   crystal.strokePoints(crystalPts, true);
 
   const crystalGlow = scene.add
     .image(0, 0, glowKey)
-    .setDisplaySize(44, 44)
+    .setDisplaySize(30, 30)
     .setTint(0x38bdf8)
-    .setAlpha(0.3)
+    .setAlpha(0.12)
     .setBlendMode(Phaser.BlendModes.ADD);
 
   hands.add([crystalGlow, crystal]);
@@ -1113,29 +1154,29 @@ function createEchoWraith(scene: Phaser.Scene): Phaser.GameObjects.Container {
   // Кристалл дышит: осколки на орбите подхватывают это движение.
   scene.tweens.add({
     targets: [crystal, crystalGlow],
-    scale: 1.12,
+    scale: 1.1,
     duration: 1100,
     yoyo: true,
     repeat: -1,
     ease: 'Sine.easeInOut',
   });
 
-  // Узнаваемая деталь: два осколка Эхо на орбите вокруг кристалла.
+  // Два осколка Эхо на орбите вокруг кристалла.
   const shards: Phaser.GameObjects.Container[] = [];
   for (let i = 0; i < 2; i++) {
     const shard = scene.add.container(0, 0);
     const shardGfx = scene.add.graphics();
-    const shardPts = [point(0, -5), point(3.2, 0), point(0, 5), point(-3.2, 0)];
-    shardGfx.fillStyle(0x7dd3fc, 0.9);
+    const shardPts = [point(0, -4.5), point(2.8, 0), point(0, 4.5), point(-2.8, 0)];
+    shardGfx.fillStyle(0x7dd3fc, 0.8);
     shardGfx.fillPoints(shardPts, true);
-    shardGfx.lineStyle(1, 0xe0f2fe, 0.8);
+    shardGfx.lineStyle(1, 0xe0f2fe, 0.7);
     shardGfx.strokePoints(shardPts, true);
 
     const shardGlow = scene.add
       .image(0, 0, glowKey)
-      .setDisplaySize(20, 20)
+      .setDisplaySize(14, 14)
       .setTint(0x38bdf8)
-      .setAlpha(0.32)
+      .setAlpha(0.14)
       .setBlendMode(Phaser.BlendModes.ADD);
 
     shard.add([shardGlow, shardGfx]);
@@ -1154,7 +1195,7 @@ function createEchoWraith(scene: Phaser.Scene): Phaser.GameObjects.Container {
     onUpdate: () => {
       shards.forEach((shard, i) => {
         const a = orbit.angle + i * Math.PI;
-        shard.setPosition(Math.cos(a) * 26, Math.sin(a) * 11);
+        shard.setPosition(Math.cos(a) * 23, Math.sin(a) * 9);
       });
     },
   });
@@ -1162,142 +1203,114 @@ function createEchoWraith(scene: Phaser.Scene): Phaser.GameObjects.Container {
 
   scene.tweens.add({
     targets: hands,
-    y: 12,
+    y: 14,
     duration: 1500,
     yoyo: true,
     repeat: -1,
     ease: 'Sine.easeInOut',
   });
 
-  // Мантия едва заметно покачивается, как будто призрак дышит.
-  scene.tweens.add({
-    targets: body,
-    y: -3,
-    rotation: 0.008,
-    duration: 2600,
-    yoyo: true,
-    repeat: -1,
-    ease: 'Sine.easeInOut',
-  });
+  addMonsterBreathing(scene, body, 2600, 0.008);
 
   return root;
 }
 
 /**
- * Вариант 4: «Тлеющий Звонарь» (Хранитель погребального колокола)
- * Сутулая фигура в широком низком капюшоне и треснувший колокол на цепи.
- * Узнаваемый силуэт — чаша колокола, а не рога или клинок.
+ * Вариант 4: «Пепельный Проповедник» (Жрец с посохом-кадилом)
+ * Сгорбленная фигура в длинном одеянии, с книгой и кадилом на цепи.
+ * Силуэт держится на плавных кривых, как и у остальных монстров серии.
  */
-function createEmberBellringer(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const root = scene.add.container(0, 0);
-
-  const glowKey = ensureGlowTexture(scene);
-  const auraGlow = scene.add
-    .image(0, -6, glowKey)
-    .setDisplaySize(150, 180)
-    .setTint(0xd97706)
-    .setAlpha(0.08)
-    .setBlendMode(Phaser.BlendModes.ADD);
-  root.add(auraGlow);
-
-  const body = scene.add.container(0, 0);
-  const gfx = scene.add.graphics();
-
-  // Тень на полу: привязывает силуэт к земле.
-  gfx.fillStyle(0x02040a, 0.55);
-  gfx.fillEllipse(0, 96, 104, 17);
+function createCenserPriest(scene: Phaser.Scene): Phaser.GameObjects.Container {
+  const { root, body, gfx, glowKey } = createMonsterFrame(scene);
 
   // Сутулая мантия: плечи смещены, подол широкий.
-  const robeLeft = quadCurvePoints(-30, -18, -52, 34, -48, 95, 16);
-  const robeRight = quadCurvePoints(50, 95, 46, 30, 34, -20, 16);
-  const shoulder = quadCurvePoints(34, -20, 2, -38, -30, -18, 14);
+  const robeLeft = quadCurvePoints(-30, -14, -50, 32, -48, 96, 18);
+  const robeRight = quadCurvePoints(52, 96, 48, 30, 34, -18, 18);
+  const shoulder = quadCurvePoints(34, -18, 2, -36, -30, -14, 14);
   gfx.fillStyle(0x0d1420, 1);
   gfx.fillPoints([...robeLeft, ...robeRight, ...shoulder], true);
-  gfx.lineStyle(1.6, 0xd97706, 0.3);
+  gfx.lineStyle(1.8, 0xd97706, 0.3);
   gfx.strokePoints(robeLeft, false);
-  gfx.lineStyle(1.3, 0x64748b, 0.2);
+  gfx.lineStyle(1.3, 0x64748b, 0.18);
   gfx.strokePoints(robeRight, false);
 
-  // Широкий низкий капюшон: силуэт отличается от острых капюшонов собратьев.
-  const hood = [
-    point(-34, -36),
-    point(-26, -52),
-    point(0, -58),
-    point(28, -50),
-    point(36, -34),
-    point(20, -22),
-    point(-20, -24),
-  ];
+  // Епитрахиль: вертикальная полоса с бронзовым краем.
+  const stole = quadCurvePoints(-12, -18, -14, 40, -16, 96, 12);
+  gfx.lineStyle(6, 0x1b2536, 1);
+  gfx.strokePoints(stole, false);
+  gfx.lineStyle(1, 0xd97706, 0.26);
+  gfx.strokePoints(stole, false);
+
+  // Капюшон плавной формы: широкий, но без углов.
+  const hoodLeft = quadCurvePoints(-34, -30, -24, -58, 0, -62, 16);
+  const hoodTop = quadCurvePoints(0, -62, 24, -58, 34, -30, 16);
+  const hoodRight = quadCurvePoints(34, -30, 18, -14, -4, -18, 12);
+  const hoodBottom = quadCurvePoints(-4, -18, -24, -18, -34, -30, 12);
   gfx.fillStyle(0x121a28, 1);
-  gfx.fillPoints(hood, true);
-  gfx.lineStyle(1.6, 0xd97706, 0.32);
-  gfx.strokePoints(hood, true);
+  gfx.fillPoints(
+    [...hoodLeft, ...hoodTop, ...hoodRight.slice(1), ...hoodBottom.slice(1)],
+    true
+  );
+  gfx.lineStyle(1.6, 0xd97706, 0.28);
+  gfx.strokePoints(hoodLeft, false);
+  gfx.lineStyle(1.2, 0x64748b, 0.16);
+  gfx.strokePoints(hoodTop, false);
 
   // Тёмный провал лица.
   gfx.fillStyle(0x020409, 1);
-  gfx.fillEllipse(-2, -34, 30, 20);
+  gfx.fillEllipse(-2, -34, 28, 22);
 
-  body.add(gfx);
+  // Посох: изогнутая деревянная рукоять от пола до плеча.
+  const staff = scene.add.graphics();
+  const staffPts = quadCurvePoints(42, 96, 38, 10, 30, -72, 20);
+  staff.lineStyle(5, 0x3f2a16, 1);
+  staff.strokePoints(staffPts, false);
+  staff.lineStyle(1.6, 0x8a6a3b, 0.45);
+  staff.strokePoints(quadCurvePoints(40, 94, 36, 10, 28, -72, 20), false);
 
-  // Колокол на цепи висит справа и медленно качается.
-  const bell = scene.add.container(30, 14);
-  const chain = scene.add.graphics();
-  chain.lineStyle(1.4, 0x64748b, 0.5);
-  for (let link = 0; link < 4; link++) {
-    chain.strokeEllipse(-8, -26 + link * 7, 4, 7);
-  }
-  // Деревянная рукоять, за которую держится звонарь.
-  chain.lineStyle(3, 0x5b4126, 1);
-  chain.lineBetween(-14, -30, -2, -30);
+  // Кадило на цепях: качается вокруг точки подвеса.
+  const censer = scene.add.container(30, -72);
+  const chains = scene.add.graphics();
+  chains.lineStyle(1.4, 0x94a3b8, 0.55);
+  chains.strokeEllipse(0, 0, 7, 9);
+  chains.lineStyle(1.2, 0x64748b, 0.45);
+  chains.lineBetween(0, 2, -7, 22);
+  chains.lineBetween(0, 2, 7, 22);
+  chains.lineBetween(0, 2, 0, 24);
 
-  const bellGfx = scene.add.graphics();
-  const bellBody = [
-    point(-12, 0),
-    point(12, 0),
-    point(9, 24),
-    point(13, 30),
-    point(-13, 30),
-    point(-9, 24),
-  ];
-  bellGfx.fillStyle(0x3b2a1a, 1);
-  bellGfx.fillPoints(bellBody, true);
-  bellGfx.lineStyle(1.4, 0x64748b, 0.55);
-  bellGfx.strokePoints(bellBody, true);
+  const censerGfx = scene.add.graphics();
+  censerGfx.fillStyle(0x3b2a1a, 1);
+  censerGfx.beginPath();
+  censerGfx.arc(0, 22, 11, 0, Math.PI, false);
+  censerGfx.closePath();
+  censerGfx.fillPath();
+  censerGfx.fillStyle(0x1e293b, 1);
+  censerGfx.fillEllipse(0, 22, 26, 7);
+  censerGfx.lineStyle(1, 0x8a6a3b, 0.55);
+  censerGfx.lineBetween(-12, 22, 12, 22);
 
-  // Трещина, сквозь которую пробивается тлеющий свет.
-  bellGfx.lineStyle(1, 0xfbbf24, 0.7);
-  bellGfx.beginPath();
-  bellGfx.moveTo(4, 4);
-  bellGfx.lineTo(1, 12);
-  bellGfx.lineTo(5, 18);
-  bellGfx.lineTo(2, 27);
-  bellGfx.strokePath();
-
-  // Язык колокола.
-  bellGfx.fillStyle(0x1e293b, 1);
-  bellGfx.fillCircle(0, 30, 2.4);
-
-  const bellGlow = scene.add
-    .image(0, 18, glowKey)
-    .setDisplaySize(34, 34)
+  const censerGlow = scene.add
+    .image(0, 26, glowKey)
+    .setDisplaySize(36, 36)
     .setTint(0xfbbf24)
-    .setAlpha(0.22)
+    .setAlpha(0.24)
     .setBlendMode(Phaser.BlendModes.ADD);
+  const ember = scene.add.circle(0, 25, 2.6, 0xfbbf24, 0.95);
 
-  bell.add([chain, bellGlow, bellGfx]);
-  body.add(bell);
+  censer.add([chains, censerGlow, ember, censerGfx]);
+  body.add([staff, censer]);
 
   scene.tweens.add({
-    targets: bell,
-    rotation: 0.16,
-    duration: 1500,
+    targets: censer,
+    rotation: 0.14,
+    duration: 1600,
     yoyo: true,
     repeat: -1,
     ease: 'Sine.easeInOut',
   });
   scene.tweens.add({
-    targets: bellGlow,
-    alpha: 0.1,
+    targets: censerGlow,
+    alpha: 0.08,
     scale: 0.85,
     duration: 900,
     yoyo: true,
@@ -1305,39 +1318,64 @@ function createEmberBellringer(scene: Phaser.Scene): Phaser.GameObjects.Containe
     ease: 'Sine.easeInOut',
   });
 
-  // Глаза под капюшоном.
-  body.add([
-    createGlowingEye(scene, -7, -34, 7, 3.2, 0xfbbf24, 0.12, true),
-    createGlowingEye(scene, 4, -34, 7, 3.2, 0xfbbf24, -0.12, true),
-  ]);
-
-  // Хлопья пепла поднимаются от подола.
-  for (let i = 0; i < 4; i++) {
-    const ash = scene.add.circle(-18 + i * 12, 60, 1.6, 0xd6d3d1, 0);
-    body.add(ash);
+  // Тонкий дым поднимается над кадилом.
+  for (let i = 0; i < 2; i++) {
+    const smoke = scene.add.circle(0, 18, 2.2, 0x94a3b8, 0);
+    censer.add(smoke);
     scene.tweens.add({
-      targets: ash,
-      y: ash.y - 54,
-      x: ash.x + (i % 2 === 0 ? 6 : -6),
-      alpha: { from: 0.4, to: 0 },
-      duration: 2400 + i * 300,
-      delay: i * 500,
+      targets: smoke,
+      y: -22,
+      x: i === 0 ? 5 : -5,
+      alpha: { from: 0.16, to: 0 },
+      duration: 2200 + i * 500,
+      delay: i * 700,
       repeat: -1,
       ease: 'Sine.easeOut',
     });
   }
 
-  root.add(body);
+  // Книга в левой руке.
+  const book = scene.add.container(-26, 12).setRotation(-0.08);
+  const bookGfx = scene.add.graphics();
+  bookGfx.fillStyle(0x2a1e14, 1);
+  bookGfx.fillRoundedRect(-9, -12, 18, 24, 2);
+  // Срез страниц и застёжка, чтобы книга читалась как книга.
+  bookGfx.fillStyle(0xd6d3d1, 0.22);
+  bookGfx.fillRect(6, -10, 2, 20);
+  bookGfx.lineStyle(1, 0xb08a4a, 0.5);
+  bookGfx.strokeRoundedRect(-9, -12, 18, 24, 2);
+  bookGfx.lineBetween(0, -12, 0, 12);
+  bookGfx.lineStyle(1, 0xd6d3d1, 0.22);
+  bookGfx.lineBetween(-6, -6, -3, -6);
+  bookGfx.lineBetween(-6, -1, -3, -1);
+  bookGfx.fillStyle(0xb08a4a, 0.55);
+  bookGfx.fillRect(4, -2, 3, 4);
+  book.add(bookGfx);
+  body.add(book);
 
-  scene.tweens.add({
-    targets: body,
-    y: -3,
-    rotation: 0.008,
-    duration: 2400,
-    yoyo: true,
-    repeat: -1,
-    ease: 'Sine.easeInOut',
-  });
+  // Глаза под капюшоном.
+  body.add([
+    createGlowingEye(scene, -6, -34, 6.5, 3, 0xfbbf24, 0.12, true),
+    createGlowingEye(scene, 3, -34, 6.5, 3, 0xfbbf24, -0.12, true),
+  ]);
+
+  // Хлопья пепла поднимаются от подола.
+  for (let i = 0; i < 3; i++) {
+    const ash = scene.add.circle(-16 + i * 13, 62, 1.5, 0xd6d3d1, 0);
+    body.add(ash);
+    scene.tweens.add({
+      targets: ash,
+      y: ash.y - 50,
+      x: ash.x + (i % 2 === 0 ? 6 : -6),
+      alpha: { from: 0.35, to: 0 },
+      duration: 2400 + i * 320,
+      delay: i * 520,
+      repeat: -1,
+      ease: 'Sine.easeOut',
+    });
+  }
+
+  addMonsterBreathing(scene, body, 2400, 0.008);
 
   return root;
 }
@@ -1463,7 +1501,7 @@ function setupCentralArchMonsters(
       { create: createAshLord, color: 0xf59e0b },
       { create: createCrimsonInquisitor, color: 0xef4444 },
       { create: createEchoWraith, color: 0x38bdf8 },
-      { create: createEmberBellringer, color: 0xd97706 },
+      { create: createCenserPriest, color: 0xd97706 },
     ];
     const picked = Phaser.Utils.Array.GetRandom(variants);
     const monster = picked.create(scene);

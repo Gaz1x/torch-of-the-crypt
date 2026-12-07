@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import soundtrackUrl from '../assets/audio/soundtrack.mp3';
 import { applySfxSettings, musicVolume, playSfx, SFX_ASSETS } from './core/audio';
+import { playSynth } from './core/synth';
 import { GAME_CONFIG, type EnemyConfig, type EnemyTypeKey } from './core/gameConfig';
 import { BOSS_CONFIG, type BossConfig, type BossTypeKey } from './core/bosses';
 import { LEVELS, getFloorIndex, isFloorEnd, type LevelConfig, type WaveConfig } from './core/waves';
@@ -661,6 +662,7 @@ export class GameScene extends Phaser.Scene {
     this.torchDrainTimer = 0;
     this.applyCurrentPhase();
 
+    playSynth(this, 'flash');
     createFlashEffect(this, this.playerX, this.playerY);
     this.pushEnemiesFromFlash();
   }
@@ -1180,6 +1182,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.mana < GAME_CONFIG.COMBAT.SHOT_MANA_COST) {
       this.fireCooldown = 0.25;
+      playSynth(this, 'noMana');
       showFloatingText(this, this.playerX, this.playerY - 28, 'Недостаточно маны!', '#38bdf8');
       return;
     }
@@ -1188,7 +1191,7 @@ export class GameScene extends Phaser.Scene {
     this.fireCooldown = this.getFireCooldown();
     this.shotsFired++;
     this.shotRecoil = SHOT_RECOIL_DURATION;
-    playSfx(this, 'shoot');
+    playSynth(this, 'shot');
 
     this.spawnPlayerProjectile(this.aimAngle);
 
@@ -1309,6 +1312,7 @@ export class GameScene extends Phaser.Scene {
       if (dist < PICKUP_RADIUS) {
         this.mana = Math.min(GAME_CONFIG.COMBAT.MAX_MANA, this.mana + orb.value);
         this.manaCollected += orb.value;
+        playSynth(this, 'pickup');
         showFloatingText(this, this.playerX, this.playerY - 24, `+${orb.value} Маны`, '#38bdf8');
         orb.container.destroy();
         this.manaOrbs.splice(i, 1);
@@ -1418,6 +1422,7 @@ export class GameScene extends Phaser.Scene {
     if (floor > this.maxFloorReached) {
       this.maxFloorReached = floor;
       if (floor > 1) {
+        playSynth(this, 'floor');
         track('floor_reached', {
           // Числовые параметры Метрика суммирует, а строковые считает
           // по значениям — для «сколько дошли до этажа II/III» нужна строка.
@@ -1483,6 +1488,7 @@ export class GameScene extends Phaser.Scene {
   /** Выбор дара после этажа: игра замирает до клика по карточке. */
   private showGiftChoice(): void {
     this.gameState = 'GIFT';
+    playSynth(this, 'boonOffer');
     const choices = pickBoonChoices(this.boons);
     // Метрика: какие карточки предложили — чтобы считать долю выбора каждой.
     track('boon_offer', {
@@ -1619,6 +1625,7 @@ export class GameScene extends Phaser.Scene {
     const visual = createBossVisual(this, key, cfg, spawnX, spawnY);
 
     playSfx(this, 'bossRoar');
+    playSynth(this, 'bossIntro');
     createSpawnEffect(this, spawnX, spawnY, cfg.strokeColor, 20);
     this.playSpawnAppear(visual.container);
 
@@ -2320,6 +2327,8 @@ export class GameScene extends Phaser.Scene {
   private killEnemy(e: EnemyEntity, index: number, rewards: boolean): void {
     const deathIntensity = e.isBoss ? 2 : e.config.elite ? 1.5 : 1;
     createDeathEffect(this, e.x, e.y, e.config.strokeColor, deathIntensity);
+    // У босса свой звук — он играет в handleBossDefeated.
+    if (!e.isBoss) playSynth(this, 'kill');
 
     // Шлаковик оставляет после себя замедляющую лужу.
     if (rewards && e.config.deathPool) {
@@ -2356,6 +2365,7 @@ export class GameScene extends Phaser.Scene {
     hideBossBar(this.hud);
     this.clearEnemyProjectiles();
     this.waveActive = false;
+    playSynth(this, 'bossDeath');
 
     // Оставшиеся мелкие враги рассыпаются вместе с хозяином.
     for (const e of this.enemies) {
@@ -2797,6 +2807,8 @@ export class GameScene extends Phaser.Scene {
         achievements: [...this.profile.achievements, ...newAchievements],
       };
       stats.newAchievements = newAchievements;
+      // Чуть позже фанфар победы или звука поражения, чтобы не сливалось.
+      playSynth(this, 'achievement', 0.9);
     }
 
     saveProfile(this.profile);

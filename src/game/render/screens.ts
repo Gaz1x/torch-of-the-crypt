@@ -9,6 +9,7 @@ import {
 } from '../core/profile';
 import { DEFAULT_SETTINGS, type GameSettings } from '../core/settings';
 import { track } from '../core/analytics';
+import { playSynth } from '../core/synth';
 import type { BoonDefinition, BoonKey, BoonRarity } from '../core/boons';
 import {
   getUpgradeCost,
@@ -873,6 +874,7 @@ function createUpgradesModal(
     statusText.setText(result.message);
     statusText.setColor(result.ok ? '#fbbf24' : '#fca5a5');
     if (result.ok) {
+      playSynth(scene, 'buy');
       track('upgrade_buy', {
         key,
         // Уровень строкой: в «Параметрах событий» так считается

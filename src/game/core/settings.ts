@@ -15,8 +15,10 @@ export interface GameSettings {
 export const SETTINGS_STORAGE_KEY = 'torch-of-the-crypt:settings:v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
+  // Оба ползунка на 50%: громкость файлов уже выровнена, поэтому каналы
+  // звучат согласованно, а запас вверх остаётся.
   musicVolume: 0.5,
-  sfxVolume: 0.7,
+  sfxVolume: 0.5,
   muted: false,
 };
 

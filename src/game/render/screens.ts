@@ -875,7 +875,9 @@ function createUpgradesModal(
     if (result.ok) {
       track('upgrade_buy', {
         key,
-        level: before.upgrades[key] + 1,
+        // Уровень строкой: в «Параметрах событий» так считается
+        // количество покупок по уровням, а не среднее.
+        level: String(before.upgrades[key] + 1),
         cost: cost ?? 0,
         echo_left: controller.getProfile().echo,
       });

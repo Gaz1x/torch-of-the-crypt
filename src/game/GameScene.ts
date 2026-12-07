@@ -1419,15 +1419,17 @@ export class GameScene extends Phaser.Scene {
       this.maxFloorReached = floor;
       if (floor > 1) {
         track('floor_reached', {
-          floor,
-          location: this.levelIndex + 1,
+          // Числовые параметры Метрика суммирует, а строковые считает
+          // по значениям — для «сколько дошли до этажа II/III» нужна строка.
+          floor: String(floor),
+          location: String(this.levelIndex + 1),
           attempt: this.runAttempt,
         });
       }
     }
     if (wave.boss) {
       track('boss_reached', {
-        location: this.levelIndex + 1,
+        location: String(this.levelIndex + 1),
         attempt: this.runAttempt,
       });
     }
@@ -1484,7 +1486,7 @@ export class GameScene extends Phaser.Scene {
     const choices = pickBoonChoices(this.boons);
     // Метрика: какие карточки предложили — чтобы считать долю выбора каждой.
     track('boon_offer', {
-      floor: getFloorIndex(this.level, this.waveIndex) + 1,
+      floor: String(getFloorIndex(this.level, this.waveIndex) + 1),
       cards: choices.map((boon) => boon.key).join(','),
       attempt: this.runAttempt,
     });
@@ -1494,7 +1496,7 @@ export class GameScene extends Phaser.Scene {
   private takeBoon(key: BoonKey): void {
     track('boon_pick', {
       boon: key,
-      floor: getFloorIndex(this.level, this.waveIndex) + 1,
+      floor: String(getFloorIndex(this.level, this.waveIndex) + 1),
       attempt: this.runAttempt,
     });
     this.boons.add(key);
@@ -1536,7 +1538,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     showMasteryNotice(this, boon.name, boon.effect);
-    track('mastery_boon', { location: this.levelIndex + 1, boon: boon.key });
+    track('mastery_boon', { location: String(this.levelIndex + 1), boon: boon.key });
   }
 
   /** Короткое «проявление» врага: модель вырастает из разлома. */
@@ -2641,7 +2643,7 @@ export class GameScene extends Phaser.Scene {
     this.runAttempt = startAttempt();
     this.maxFloorReached = 1;
     track('run_start', {
-      location: this.levelIndex + 1,
+      location: String(this.levelIndex + 1),
       attempt: this.runAttempt,
       control: isTouchUi() ? 'touch' : 'keyboard',
     });
@@ -2654,7 +2656,7 @@ export class GameScene extends Phaser.Scene {
       this.profile = consumeDailyAttempt(this.profile);
       saveProfile(this.profile);
       track('daily_start', {
-        location: this.levelIndex + 1,
+        location: String(this.levelIndex + 1),
         trials: this.runDaily.trials.join(','),
       });
     }
@@ -2806,14 +2808,23 @@ export class GameScene extends Phaser.Scene {
 
     track('run_end', {
       result: victory ? 'victory' : 'death',
-      location: this.levelIndex + 1,
+      location: String(this.levelIndex + 1),
       attempt: this.runAttempt,
       max_floor: stats.floor,
       max_wave: stats.wave,
       duration: Math.round(stats.survivalTime),
       score: stats.score,
       kills: stats.killsCount,
+      // Ежедневный спуск виден и в общем run_end, и отдельной целью ниже.
+      daily: stats.daily,
     });
+
+    if (stats.daily) {
+      track('daily_finish', {
+        result: victory ? 'victory' : 'death',
+        location: String(this.levelIndex + 1),
+      });
+    }
 
     return stats;
   }
@@ -2837,7 +2848,7 @@ export class GameScene extends Phaser.Scene {
       this.uiOverlay,
       this.finishRun(false),
       () => {
-        track('retry_click', { after: 'death', location: this.levelIndex + 1 });
+        track('retry_click', { after: 'death', location: String(this.levelIndex + 1) });
         this.startGame();
       },
       () => this.showStartScreen()
@@ -2869,7 +2880,7 @@ export class GameScene extends Phaser.Scene {
       this.uiOverlay,
       stats,
       () => {
-        track('retry_click', { after: 'victory', location: this.levelIndex + 1 });
+        track('retry_click', { after: 'victory', location: String(this.levelIndex + 1) });
         this.startGame();
       },
       () => this.showStartScreen()
@@ -2905,14 +2916,21 @@ export class GameScene extends Phaser.Scene {
         if (!this.runRecorded) {
           track('run_end', {
             result: 'abandoned',
-            location: this.levelIndex + 1,
+            location: String(this.levelIndex + 1),
             attempt: this.runAttempt,
             max_floor: getFloorIndex(this.level, this.waveIndex) + 1,
             max_wave: this.waveIndex + 1,
             duration: Math.round(this.survivalTime),
             score: this.score,
             kills: this.killsCount,
+            daily: this.runDaily !== null,
           });
+          if (this.runDaily) {
+            track('daily_finish', {
+              result: 'abandoned',
+              location: String(this.levelIndex + 1),
+            });
+          }
         }
         this.showStartScreen();
       },

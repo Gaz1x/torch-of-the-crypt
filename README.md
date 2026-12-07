@@ -162,9 +162,9 @@ http://localhost:5173/
 | --- | --- | --- |
 | `game_ready` | лагерь показан впервые за визит | — |
 | `run_start` | начался спуск | `location` 1–5, `attempt`, `control` |
-| `floor_reached` | первый заход на этаж II или III | `floor`, `location`, `attempt` |
+| `floor_reached` | первый заход на этаж II или III | `floor` 2–3, `location`, `attempt` |
 | `boss_reached` | вышла боссовая волна | `location`, `attempt` |
-| `run_end` | смерть, победа или выход в лагерь | `result`, `location`, `attempt`, `max_floor`, `max_wave`, `duration`, `score`, `kills` |
+| `run_end` | смерть, победа или выход в лагерь | `result`, `location`, `attempt`, `max_floor`, `max_wave`, `duration`, `score`, `kills`, `daily` |
 | `retry_click` | нажали «ЕЩЁ РАЗ» | `after` (`death`/`victory`), `location` |
 | `upgrades_opened` | открыли «Улучшения» | `echo` |
 | `upgrade_buy` | купили улучшение | `key`, `level`, `cost`, `echo_left` |
@@ -174,9 +174,20 @@ http://localhost:5173/
 | `trial_start` | спуск начался с включёнными испытаниями | `trials`, `multiplier` |
 | `trials_changed` | включили или выключили испытание | `trials`, `multiplier` |
 | `daily_start` | начался «Спуск дня» | `location`, `trials` |
+| `daily_finish` | завершился «Спуск дня» | `result` (`victory`/`death`/`abandoned`), `location` |
 
 Имена целей в интерфейсе Метрики должны совпадать со строками событий.
 `attempt` — номер попытки с момента загрузки страницы (1, 2, 3…).
+
+Значения, по которым нужны срезы (`location`, `floor`, `level`, `boon`, `key`,
+`result`), передаются строками: Метрика считает количество по каждому
+строковому значению, а числа только суммирует и усредняет. Сами значения
+видны в отчёте **«Параметры событий»** (`Отчёты → Содержание → Параметры
+событий`), но только если для события заведена отдельная JavaScript-цель.
+
+Чтобы узнать, какой дар выбрали, какое улучшение купили, до какого этажа
+дошли и сколько проходят ежедневные спуски, достаточно целей: `boon_pick`,
+`upgrade_buy`, `floor_reached`, `daily_start`, `daily_finish`.
 
 ## 4. Проверка production build
 

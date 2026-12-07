@@ -149,6 +149,8 @@ export class GameScene extends Phaser.Scene {
   private flashCharge = 0;
   /** Остаток активной вспышки: пока > 0, свет расширен. */
   private flashTimer = 0;
+  /** Накопитель для расталкивания врагов: пересчитываем не каждый кадр. */
+  private separationTimer = 0;
   /** Часы анимации фигуры и таймер пыли шагов. */
   private figureAnimTime = 0;
   private stepDustTimer = 0;
@@ -1766,6 +1768,97 @@ export class GameScene extends Phaser.Scene {
         }
         continue;
       }
+    }
+
+    // Расталкивание врагов: не физика, а дешёвая коррекция позиций.
+    this.separationTimer += dt;
+    if (this.separationTimer >= GAME_CONFIG.ENEMY_SEPARATION.INTERVAL) {
+      this.separationTimer = 0;
+      this.separateEnemies();
+      this.pushEnemiesFromPlayer();
+    }
+  }
+
+  /**
+   * Мягко разводит врагов, которые налезли друг на друга. Проверяются только
+   * пары по квадрату расстояния; Math.sqrt нужен лишь при реальном перекрытии.
+   */
+  private separateEnemies(): void {
+    const { OVERLAP, PUSH } = GAME_CONFIG.ENEMY_SEPARATION;
+    const list = this.enemies;
+
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        const sum = a.config.radius + b.config.radius;
+        const minDist = sum * OVERLAP;
+
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq >= minDist * minDist) continue;
+
+        let dist = Math.sqrt(distSq);
+        if (dist < 0.001) {
+          // Центры совпали: разводим по случайному направлению.
+          const angle = Math.random() * Math.PI * 2;
+          dx = Math.cos(angle);
+          dy = Math.sin(angle);
+          dist = 1;
+        }
+
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const push = (minDist - dist) * PUSH;
+
+        // Крупный враг уступает мелкому, босс не двигается вовсе.
+        const aWeight = a.isBoss ? 0 : b.isBoss ? 1 : b.config.radius / sum;
+        const bWeight = b.isBoss ? 0 : a.isBoss ? 1 : a.config.radius / sum;
+
+        a.x -= nx * push * aWeight * 2;
+        a.y -= ny * push * aWeight * 2;
+        b.x += nx * push * bWeight * 2;
+        b.y += ny * push * bWeight * 2;
+
+        this.clampEnemyPosition(a);
+        a.container.setPosition(a.x, a.y);
+        this.clampEnemyPosition(b);
+        b.container.setPosition(b.x, b.y);
+      }
+    }
+  }
+
+  /**
+   * Не даёт врагам пройти сквозь рыцаря. Двигаем только тень: игрока толкать
+   * нельзя, это читается как потеря управления. Граница оставляет врага в зоне
+   * контактного урона, поэтому поведение боя не меняется.
+   */
+  private pushEnemiesFromPlayer(): void {
+    const playerRadius = GAME_CONFIG.PLAYER.RADIUS;
+    const { PLAYER_OVERLAP } = GAME_CONFIG.ENEMY_SEPARATION;
+
+    for (const e of this.enemies) {
+      const minDist = (playerRadius + e.config.radius) * PLAYER_OVERLAP;
+
+      let dx = e.x - this.playerX;
+      let dy = e.y - this.playerY;
+      const distSq = dx * dx + dy * dy;
+      if (distSq >= minDist * minDist) continue;
+
+      let dist = Math.sqrt(distSq);
+      if (dist < 0.001) {
+        const angle = Math.random() * Math.PI * 2;
+        dx = Math.cos(angle);
+        dy = Math.sin(angle);
+        dist = 1;
+      }
+
+      e.x = this.playerX + (dx / dist) * minDist;
+      e.y = this.playerY + (dy / dist) * minDist;
+
+      this.clampEnemyPosition(e);
+      e.container.setPosition(e.x, e.y);
     }
   }
 

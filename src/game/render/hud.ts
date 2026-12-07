@@ -427,34 +427,68 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     .circle(
       FLASH_BUTTON.x,
       FLASH_BUTTON.y,
-      FLASH_BUTTON.radius + 4,
+      FLASH_BUTTON.radius + 6,
       UI_COLORS.brass,
-      0.06
+      0.08
     );
   const flashBg = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 34, 0x0c1422, 1)
-    .setStrokeStyle(2, UI_COLORS.brass, 0.9);
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 37, 0x0b1220, 1)
+    .setStrokeStyle(2.5, UI_COLORS.brass, 1);
   const flashTrack = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 34)
-    .setStrokeStyle(4, 0x334155, 0.8);
+    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 37)
+    .setStrokeStyle(5, 0x1e293b, 0.95);
   const flashArc = scene.add.graphics();
   const flashIcon = createIcon(
     scene,
     FLASH_BUTTON.x,
-    FLASH_BUTTON.y - 5,
-    'flame',
-    30,
+    FLASH_BUTTON.y - 7,
+    'flash',
+    38,
     UI_COLORS.emberBright
   );
+
+  // Капсула с клавишей: сразу видно, чем активируется вспышка.
+  const flashKeyWidth = options.touch ? 42 : 22;
+  const flashKeyBg = scene.add.graphics();
+  flashKeyBg.fillStyle(0x05070c, 0.92);
+  flashKeyBg.fillRoundedRect(
+    FLASH_BUTTON.x - flashKeyWidth / 2,
+    FLASH_BUTTON.y + 16,
+    flashKeyWidth,
+    15,
+    4
+  );
+  flashKeyBg.lineStyle(1, UI_COLORS.brass, 0.75);
+  flashKeyBg.strokeRoundedRect(
+    FLASH_BUTTON.x - flashKeyWidth / 2,
+    FLASH_BUTTON.y + 16,
+    flashKeyWidth,
+    15,
+    4
+  );
+
   const flashKeyText = scene.add.text(
     FLASH_BUTTON.x,
-    FLASH_BUTTON.y + 25,
+    FLASH_BUTTON.y + 23.5,
     options.touch ? 'ТАП' : 'Q',
     {
       fontFamily: UI_FONT.body,
       fontSize: font(options.touch ? 7 : 9),
       fontStyle: 'bold',
-      color: '#f0c674',
+      color: '#fff7ed',
+      letterSpacing: 1,
+    }
+  ).setOrigin(0.5);
+
+  const flashCaption = scene.add.text(
+    FLASH_BUTTON.x,
+    FLASH_BUTTON.y + 46,
+    'ВСПЫШКА',
+    {
+      fontFamily: UI_FONT.body,
+      fontSize: font(7),
+      fontStyle: 'bold',
+      color: '#a8844c',
       letterSpacing: 1,
     }
   ).setOrigin(0.5);
@@ -471,7 +505,9 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     flashTrack,
     flashArc,
     flashIcon,
+    flashKeyBg,
     flashKeyText,
+    flashCaption,
     flashHit,
   ]);
 
@@ -661,7 +697,7 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
 
   parts.flashArc.clear();
   if (flashRatio > 0) {
-    parts.flashArc.lineStyle(4, flashColor, 0.95);
+    parts.flashArc.lineStyle(5, flashColor, 0.98);
     parts.flashArc.beginPath();
     parts.flashArc.arc(
       FLASH_BUTTON.x,
@@ -676,9 +712,9 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
 
   parts.flashGlow.setFillStyle(
     flashReady ? UI_COLORS.emberBright : UI_COLORS.brass,
-    flashReady ? 0.24 : 0.06
+    flashReady ? 0.28 : 0.08
   );
-  parts.flashIcon.setAlpha(flashReady ? 1 : 0.45);
+  parts.flashIcon.setAlpha(flashReady ? 1 : 0.8);
 
   // --- Босс ---
   if (stats.boss) {

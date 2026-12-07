@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { GAME_CONFIG } from '../core/gameConfig';
 import type { PhaseKey, PhaseNotice } from '../core/phases';
 import {
   createDivider,
@@ -222,10 +223,10 @@ export function createDeathEffect(
  * подсвечивает экран. Урона нет — эффект только показывает границу толчка.
  */
 export function createFlashEffect(scene: Phaser.Scene, x: number, y: number): void {
-  const { width, height } = scene.scale;
+  const { WIDTH, HEIGHT } = GAME_CONFIG.WORLD;
 
   const glow = scene.add
-    .rectangle(width / 2, height / 2, width, height, 0xfef3c7, 0.16)
+    .rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0xfef3c7, 0.16)
     .setDepth(23.5);
   scene.tweens.add({
     targets: glow,
@@ -297,7 +298,13 @@ export function createDamageEffect(scene: Phaser.Scene, x: number, y: number): v
   });
 
   // Красная виньетка по краям: урон читается даже боковым зрением.
-  const vignette = createVignette(scene, scene.scale.width, scene.scale.height, 0xdc2626, 0.85)
+  const vignette = createVignette(
+    scene,
+    GAME_CONFIG.WORLD.WIDTH,
+    GAME_CONFIG.WORLD.HEIGHT,
+    0xdc2626,
+    0.85
+  )
     .setDepth(27)
     .setAlpha(0.75);
 
@@ -429,7 +436,7 @@ function getState(scene: Phaser.Scene): NoticeState {
 
 function buildWaveCard(scene: Phaser.Scene, spec: NoticeSpec): Phaser.GameObjects.Container {
   const container = scene.add
-    .container(scene.scale.width / 2, 300)
+    .container(GAME_CONFIG.WORLD.WIDTH / 2, 300)
     .setDepth(UI_DEPTH.notice);
 
   const panel = createPanel(scene, -280, -75, 560, 150, spec.accent);
@@ -475,7 +482,7 @@ function buildWaveCard(scene: Phaser.Scene, spec: NoticeSpec): Phaser.GameObject
 
 function buildPhaseCard(scene: Phaser.Scene, spec: NoticeSpec): Phaser.GameObjects.Container {
   const container = scene.add
-    .container(scene.scale.width / 2, 178)
+    .container(GAME_CONFIG.WORLD.WIDTH / 2, 178)
     .setDepth(UI_DEPTH.notice);
 
   const panel = createPanel(scene, -250, -46, 500, 92, spec.accent);
@@ -615,10 +622,10 @@ export function showPhaseNotice(
   // Короткая вспышка по всему экрану — сразу читается краем глаза.
   const flash = scene.add
     .rectangle(
-      scene.scale.width / 2,
-      scene.scale.height / 2,
-      scene.scale.width,
-      scene.scale.height,
+      GAME_CONFIG.WORLD.WIDTH / 2,
+      GAME_CONFIG.WORLD.HEIGHT / 2,
+      GAME_CONFIG.WORLD.WIDTH,
+      GAME_CONFIG.WORLD.HEIGHT,
       accent,
       0.12
     )

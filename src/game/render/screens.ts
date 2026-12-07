@@ -73,6 +73,8 @@ import {
 
 const FLOOR_ROMAN = ['I', 'II', 'III'] as const;
 const LEVEL_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'] as const;
+const WORLD_WIDTH = GAME_CONFIG.WORLD.WIDTH;
+const WORLD_HEIGHT = GAME_CONFIG.WORLD.HEIGHT;
 
 /** На сенсорных экранах подсказки про клавиши заменяются на жесты. */
 export function isTouchUi(): boolean {
@@ -80,6 +82,77 @@ export function isTouchUi(): boolean {
     ? window.matchMedia('(pointer: coarse)').matches
     : false;
 }
+
+// ============================================================================
+// РЕЕСТР ОТКРЫТЫХ ОКОН
+// ESC на компьютере сначала закрывает верхнее окно и только потом ставит
+// паузу. Запись удаляется вместе с контейнером, чтобы после перерисовки
+// лагеря реестр не держал уничтоженные объекты.
+// ============================================================================
+
+interface OpenModalEntry {
+  container: Phaser.GameObjects.Container;
+  close: () => void;
+}
+
+const openModals: OpenModalEntry[] = [];
+
+function registerModal(container: Phaser.GameObjects.Container, close: () => void): void {
+  openModals.push({ container, close });
+  container.once('destroy', () => {
+    const index = openModals.findIndex((entry) => entry.container === container);
+    if (index >= 0) openModals.splice(index, 1);
+  });
+}
+
+/** Закрывает верхнее видимое окно. Возвращает true, если что-то закрыли. */
+export function closeTopModal(): boolean {
+  for (let i = openModals.length - 1; i >= 0; i--) {
+    const entry = openModals[i];
+    if (!entry.container.active) {
+      openModals.splice(i, 1);
+      continue;
+    }
+    if (entry.container.visible && entry.container.alpha > 0.05) {
+      entry.close();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Маленький крестик в правом верхнем углу панели. */
+function createCloseX(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  onClose: () => void
+): Phaser.GameObjects.Container {
+  return createButton(scene, x, y, 34, 34, '×', {
+    variant: 'ghost',
+    accent: UI_COLORS.brass,
+    accentHex: '#f0c674',
+    onClick: onClose,
+    fontSize: 20,
+  }).container;
+}
+
+/** Клик по затемнению вне панели закрывает окно. */
+function addBackdropClose(
+  backdrop: Phaser.GameObjects.Rectangle,
+  panel: { left: number; top: number; right: number; bottom: number },
+  close: () => void
+): void {
+  backdrop.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+    const inside =
+      pointer.worldX >= panel.left &&
+      pointer.worldX <= panel.right &&
+      pointer.worldY >= panel.top &&
+      pointer.worldY <= panel.bottom;
+    if (!inside) close();
+  });
+}
+
 
 /** «II / III» — этап, на котором закончился спуск. */
 function formatFloor(floor: number): string {
@@ -239,7 +312,8 @@ function createScreenBase(
 ): Phaser.GameObjects.Container {
   const screen = scene.add.container(0, 0);
   const backdrop = scene.add.container(0, 0);
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
 
   const dim = scene.add.rectangle(width / 2, height / 2, width, height, UI_COLORS.void, 0.72);
   const vignette = createVignette(scene, width, height, UI_COLORS.void, 0.85);
@@ -287,23 +361,23 @@ interface HelpModal {
 }
 
 function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Container): HelpModal {
-  const modal = scene.add.container(scene.scale.width / 2, scene.scale.height / 2);
+  const modal = scene.add.container(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
   modal.setVisible(false).setAlpha(0);
 
   const backdrop = scene.add.rectangle(
     0,
     0,
-    scene.scale.width * 1.1,
-    scene.scale.height * 1.1,
+    WORLD_WIDTH * 1.1,
+    WORLD_HEIGHT * 1.1,
     UI_COLORS.void,
     0.6
   ).setInteractive();
   modal.add(backdrop);
 
-  const panel = createPanel(scene, -420, -280, 840, 560, UI_COLORS.mana);
+  const panel = createPanel(scene, -420, -300, 840, 600, UI_COLORS.mana);
   modal.add(panel);
 
-  const title = scene.add.text(0, -244, 'ПАМЯТКА СТРАЖА', {
+  const title = scene.add.text(0, -260, 'ПАМЯТКА СТРАЖА', {
     fontFamily: UI_FONT.display,
     fontSize: '26px',
     fontStyle: 'bold',
@@ -311,7 +385,7 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
     letterSpacing: 1,
   }).setOrigin(0.5);
 
-  const divider = createDivider(scene, 0, -210, 560, UI_COLORS.mana);
+  const divider = createDivider(scene, 0, -226, 560, UI_COLORS.mana);
 
   const headers = (x: number, y: number, text: string): Phaser.GameObjects.Text =>
     scene.add.text(x, y, text, {
@@ -327,109 +401,96 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
       fontFamily: UI_FONT.body,
       fontSize: '12px',
       color: '#c3cedd',
-      lineSpacing: 5,
-      wordWrap: { width: 330 },
+      lineSpacing: 4,
+      wordWrap: { width: 360 },
     });
 
   const leftX = -380;
   const rightX = 20;
+  const rows: Phaser.GameObjects.GameObject[] = [];
+  let cursor = -196;
+
+  // Разделитель ставится по фактической высоте самого длинного текста ряда,
+  // поэтому перенос строк больше не наезжает на линии и кнопку.
+  const addRow = (
+    leftTitle: string,
+    leftText: string,
+    rightTitle: string,
+    rightText: string
+  ): void => {
+    const leftHeader = headers(leftX, cursor, leftTitle);
+    const rightHeader = headers(rightX, cursor, rightTitle);
+    const bodyTop = cursor + 22;
+    const leftBody = body(leftX, bodyTop, leftText);
+    const rightBody = body(rightX, bodyTop, rightText);
+    const bottom = Math.max(leftBody.y + leftBody.height, rightBody.y + rightBody.height);
+    const dividerY = bottom + 16;
+    const rowDivider = createDivider(scene, 0, dividerY, 660, UI_COLORS.mana);
+
+    rows.push(leftHeader, rightHeader, leftBody, rightBody, rowDivider);
+    cursor = dividerY + 16;
+  };
 
   // Ряд 1: управление и свет.
-  const leftControlsHeader = headers(leftX, -184, 'УПРАВЛЕНИЕ');
-  const leftControlsBody = body(
-    leftX,
-    -160,
+  addRow(
+    'УПРАВЛЕНИЕ',
     isTouchUi()
       ? 'Левая половина экрана — стик движения\n' +
           'Правая половина — стик прицела и огня\n' +
           'Верхняя кнопка HUD — пауза'
       : 'WASD или стрелки — движение\n' +
           'Мышь — прицел, ЛКМ или Пробел — выстрел\n' +
-          'ESC — пауза'
-  );
-
-  const rightLightHeader = headers(rightX, -184, 'СВЕТ И ФАЗЫ');
-  const rightLightBody = body(
-    rightX,
-    -160,
+          'ESC — пауза',
+    'СВЕТ И ФАЗЫ',
     'Светлый круг 200 px замедляет теней\n' +
       'Во тьме свет 90 px и −15% скорости\n' +
       'Факел гаснет на 25 очках, возвращается на 15'
   );
 
-  const rowOneDivider = createDivider(scene, 0, -92, 660, UI_COLORS.mana);
-
   // Ряд 2: бой и типы теней.
-  const leftCombatHeader = headers(leftX, -70, 'БОЙ И МАНА');
-  const leftCombatBody = body(
-    leftX,
-    -46,
+  addRow(
+    'БОЙ И МАНА',
     '4 HP · выстрел 15 маны · перезарядка 0,42 с\n' +
       'Мана восстанавливается на 6 в секунду\n' +
       'После урона — 1 с неуязвимости\n' +
-      'Касание врага бьёт не чаще раза в 1,2 с'
-  );
-
-  const rightShadowsHeader = headers(rightX, -70, 'ТЕНИ');
-  const rightShadowsBody = body(
-    rightX,
-    -46,
+      'Касание врага бьёт не чаще раза в 1,2 с',
+    'ТЕНИ',
     'Плевуны, стражи, жрецы и жнецы бьют издалека\n' +
       'Мученики и светоеды взрываются после фитиля\n' +
       'Переписчики телепортируются, шлаковики льют лужи\n' +
       'Элиты крепче, быстрее и дают больше наград'
   );
 
-  const rowTwoDivider = createDivider(scene, 0, 30, 660, UI_COLORS.mana);
-
   // Ряд 3: спуск и долгий прогресс.
-  const leftRunHeader = headers(leftX, 52, 'СПУСК И ДАРЫ');
-  const leftRunBody = body(
-    leftX,
-    76,
+  addRow(
+    'СПУСК И ДАРЫ',
     'Три этажа по три волны, затем босс локации\n' +
       'Между волнами +1 HP и +25 маны\n' +
       'После этажа — один из трёх даров\n' +
-      'Победа — ранг A, каждое испытание +1 ступень'
-  );
-
-  const rightEchoHeader = headers(rightX, 52, 'ЭХО, ЛАГЕРЬ И ПРОГРЕСС');
-  const rightEchoBody = body(
-    rightX,
-    76,
+      'Победа — ранг A, каждое испытание +1 ступень',
+    'ЭХО, ЛАГЕРЬ И ПРОГРЕСС',
     'Эхо = (очки / 2 + 20 за босса) × множители\n' +
       'Победа — полностью, смерть — половина\n' +
       'Множители: локация, мастерство, «Щедрая тьма», «Спуск дня»\n' +
       '5 улучшений · 24 достижения · 27 записей · ранги A–SSS+'
   );
 
-  const closeButton = createButton(scene, 0, 232, 220, 46, 'ЗАКРЫТЬ', {
+  const closeButton = createButton(scene, 0, 268, 220, 46, 'ЗАКРЫТЬ', {
     variant: 'secondary',
     onClick: () => close(),
     fontSize: 14,
   });
+  const closeX = createCloseX(scene, 398, -272, () => close());
 
-  modal.add([
-    title,
-    divider,
-    leftControlsHeader,
-    leftControlsBody,
-    rightLightHeader,
-    rightLightBody,
-    rowOneDivider,
-    leftCombatHeader,
-    leftCombatBody,
-    rightShadowsHeader,
-    rightShadowsBody,
-    rowTwoDivider,
-    leftRunHeader,
-    leftRunBody,
-    rightEchoHeader,
-    rightEchoBody,
-    closeButton.container,
-  ]);
-
+  modal.add([title, divider, ...rows, closeX, closeButton.container]);
   screen.add(modal);
+
+  addBackdropClose(
+    backdrop,
+    { left: 220, top: 60, right: 1060, bottom: 660 },
+    () => close()
+  );
+  registerModal(modal, () => close());
 
   const open = (): void => {
     modal.setVisible(true);
@@ -444,14 +505,14 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
     });
   };
 
-  const close = (): void => {
+  function close(): void {
     scene.tweens.add({
       targets: modal,
       alpha: 0,
       duration: 140,
       onComplete: () => modal.setVisible(false),
     });
-  };
+  }
 
   return { open };
 }
@@ -469,10 +530,11 @@ function createSettingsModal(
   screen: Phaser.GameObjects.Container,
   controller: SettingsController
 ): SettingsModal {
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
 
   // Контейнер стоит в (0, 0), чтобы координаты слайдеров совпадали
-  // с координатами указателя.
+  // с мировыми координатами указателя.
   const modal = scene.add.container(0, 0);
   modal.setVisible(false).setAlpha(0);
 
@@ -544,12 +606,6 @@ function createSettingsModal(
     onChange: (value) => apply({ ...current, sfxVolume: value }),
   });
 
-  const sfxHint = scene.add.text(width / 2, 434, 'эффекты появятся позже', {
-    fontFamily: UI_FONT.body,
-    fontSize: '10px',
-    color: '#64748b',
-  }).setOrigin(0.5);
-
   const muteButton = createButton(scene, width / 2, 486, 280, 44, '', {
     variant: 'secondary',
     onClick: () => {
@@ -585,6 +641,7 @@ function createSettingsModal(
     onClick: () => close(),
     fontSize: 13,
   });
+  const closeX = createCloseX(scene, 928, 170, () => close());
 
   modal.add([
     title,
@@ -595,12 +652,19 @@ function createSettingsModal(
     sfxValue,
     musicSlider.container,
     sfxSlider.container,
-    sfxHint,
     muteButton.container,
     resetButton.container,
     closeButton.container,
+    closeX,
   ]);
   screen.add(modal);
+
+  addBackdropClose(
+    backdrop,
+    { left: 330, top: 145, right: 950, bottom: 600 },
+    () => close()
+  );
+  registerModal(modal, () => close());
 
   refreshValues();
   refreshMute();
@@ -655,7 +719,8 @@ function createUpgradesModal(
   controller: ProfileController,
   onProfileChanged: () => void
 ): UpgradesModal {
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
   const modal = scene.add.container(0, 0).setVisible(false).setAlpha(0);
 
   const backdrop = scene.add
@@ -824,9 +889,17 @@ function createUpgradesModal(
     onClick: () => close(),
     fontSize: 13,
   });
+  const closeX = createCloseX(scene, 1098, 74, () => close());
 
-  modal.add([title, divider, echoText, statusText, closeButton.container]);
+  modal.add([title, divider, echoText, statusText, closeButton.container, closeX]);
   screen.add(modal);
+
+  addBackdropClose(
+    backdrop,
+    { left: 160, top: 48, right: 1120, bottom: 672 },
+    () => close()
+  );
+  registerModal(modal, () => close());
 
   const open = (): void => {
     track('upgrades_opened', { echo: controller.getProfile().echo });
@@ -896,7 +969,8 @@ function createTrialsModal(
   controller: ProfileController,
   onTrialsChanged: () => void
 ): TrialsModal {
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
   const modal = scene.add.container(0, 0).setVisible(false).setAlpha(0);
 
   const backdrop = scene.add
@@ -1101,9 +1175,17 @@ function createTrialsModal(
     onClick: () => close(),
     fontSize: 13,
   });
+  const closeX = createCloseX(scene, 1098, 74, () => close());
 
-  modal.add([title, divider, multiplierText, hintText, closeButton.container]);
+  modal.add([title, divider, multiplierText, hintText, closeButton.container, closeX]);
   screen.add(modal);
+
+  addBackdropClose(
+    backdrop,
+    { left: 160, top: 48, right: 1120, bottom: 672 },
+    () => close()
+  );
+  registerModal(modal, () => close());
 
   const open = (): void => {
     refresh();
@@ -1160,7 +1242,8 @@ function createGuardBookModal(
   screen: Phaser.GameObjects.Container,
   controller: ProfileController
 ): GuardBookModal {
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
   const modal = scene.add.container(0, 0).setVisible(false).setAlpha(0);
 
   const backdrop = scene.add
@@ -1196,12 +1279,24 @@ function createGuardBookModal(
   // только активная вкладка.
   const viewport = scene.add.container(0, 0).setVisible(false);
 
+  const viewScale = 2;
   const viewTexture = scene.make
     .renderTexture(
-      { x: BOOK_VIEW.x, y: BOOK_VIEW.y, width: BOOK_VIEW.width, height: BOOK_VIEW.height },
+      {
+        x: BOOK_VIEW.x,
+        y: BOOK_VIEW.y,
+        width: BOOK_VIEW.width * viewScale,
+        height: BOOK_VIEW.height * viewScale,
+      },
       false
     )
-    .setOrigin(0, 0);
+    .setOrigin(0, 0)
+    .setDisplaySize(BOOK_VIEW.width, BOOK_VIEW.height);
+
+  // Текстура рисуется в удвоенном разрешении, а показывается в логическом
+  // размере: камера сцены не растягивает текст книги.
+  viewTexture.camera.setZoom(viewScale);
+  viewTexture.camera.setScroll(-BOOK_VIEW.width / 2, -BOOK_VIEW.height / 2);
 
   // Тонкая полоса прокрутки справа от области карточек.
   const scrollTrack = scene.add
@@ -1733,7 +1828,7 @@ function createGuardBookModal(
     .setInteractive();
   dragCatcher.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
     dragging = true;
-    dragLastY = pointer.y;
+    dragLastY = pointer.worldY;
   });
 
   const setScrollInputEnabled = (enabled: boolean): void => {
@@ -1753,7 +1848,7 @@ function createGuardBookModal(
     _deltaX: number,
     deltaY: number
   ): void => {
-    if (!modal.visible || !isInsideBookView(pointer.x, pointer.y)) return;
+    if (!modal.visible || !isInsideBookView(pointer.worldX, pointer.worldY)) return;
     scrollBy(deltaY * 0.6);
   };
 
@@ -1763,8 +1858,8 @@ function createGuardBookModal(
       dragging = false;
       return;
     }
-    scrollBy(dragLastY - pointer.y);
-    dragLastY = pointer.y;
+    scrollBy(dragLastY - pointer.worldY);
+    dragLastY = pointer.worldY;
   };
 
   const onPointerUp = (): void => {
@@ -1856,6 +1951,13 @@ function createGuardBookModal(
   ]);
   screen.add(modal);
 
+  addBackdropClose(
+    backdrop,
+    { left: 160, top: 48, right: 1120, bottom: 672 },
+    () => close()
+  );
+  registerModal(modal, () => close());
+
   const open = (): void => {
     refreshAchievements();
     refreshBestiary();
@@ -1914,7 +2016,8 @@ export function drawStartScreen(
   levelSelect: LevelSelectState,
   classSelect: ClassSelectState
 ): void {
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
   const screen = scene.add.container(0, 0);
   overlay.add(screen);
 
@@ -2534,16 +2637,18 @@ const point = (x: number, y: number): Phaser.Math.Vector2 =>
 /**
  * Короткий спуск перед началом забега: полноэкранная шахта, деревянная рама,
  * блок с канатом, рыцарь с факелом и табличка с названием локации.
- * `onDone` вызывается после того, как оверлей погас, — карта пересобирается
- * уже под ним, а волна стартует с обычной задержкой.
+ * `onCovered` вызывается, пока экран ещё полностью закрыт: под ним можно
+ * собрать карту. `onDone` — после того, как оверлей погас.
  */
 export function playLocationTransition(
   scene: Phaser.Scene,
   overlay: Phaser.GameObjects.Container,
   levelIndex: number,
-  onDone: () => void
+  onDone: () => void,
+  onCovered?: () => void
 ): void {
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
   const reduced =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -2866,6 +2971,8 @@ export function playLocationTransition(
     if (finished) return;
     finished = true;
     cleanup();
+    // Карта собирается, пока переход ещё непрозрачен.
+    onCovered?.();
     scene.tweens.add({
       targets: root,
       alpha: 0,
@@ -2993,7 +3100,7 @@ function drawResultScreen(
   options: ResultScreenOptions
 ): void {
   const screen = createScreenBase(scene, overlay, options.accent);
-  const card = scene.add.container(scene.scale.width / 2, scene.scale.height / 2);
+  const card = scene.add.container(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
 
   const panel = createPanel(scene, -420, -325, 840, 650, options.accent, { glow: true });
   card.add(panel);
@@ -3257,7 +3364,7 @@ export function drawPauseScreen(
   allowRestart = true
 ): void {
   const screen = createScreenBase(scene, overlay, UI_COLORS.ember);
-  const card = scene.add.container(scene.scale.width / 2, scene.scale.height / 2);
+  const card = scene.add.container(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
 
   const panel = createPanel(scene, -360, -270, 720, 540, UI_COLORS.brass, { glow: true });
   card.add(panel);
@@ -3404,7 +3511,8 @@ export function showBoonChoice(
   choices: BoonDefinition[],
   onPick: (key: BoonKey) => void
 ): void {
-  const { width, height } = scene.scale;
+  const width = WORLD_WIDTH;
+  const height = WORLD_HEIGHT;
 
   const backdrop = scene.add
     .rectangle(width / 2, height / 2, width, height, UI_COLORS.void, 0.78)

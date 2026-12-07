@@ -14,7 +14,7 @@ const ARCHES = [
   { x: 950, width: 250, top: 220, height: 360 },
 ] as const;
 
-const COLUMN_XS = [150, 480, 790, 1120] as const;
+const COLUMN_XS = [155, 485, 795, 1125] as const;
 
 /** Graphics в Phaser 4 принимает точки только как полноценные Vector2. */
 const point = (x: number, y: number): Phaser.Math.Vector2 =>
@@ -73,8 +73,8 @@ function drawCampWallDetails(graphics: Phaser.GameObjects.Graphics, width: numbe
 /** Знамёна на колоннах: рисуются поверх колонн, но вне центральной арки. */
 function drawCampBanners(graphics: Phaser.GameObjects.Graphics): void {
   for (const [x, tilt] of [
-    [480, 1],
-    [790, -1],
+    [485, 1],
+    [795, -1],
   ] as const) {
     graphics.fillStyle(0x4a2626, 1);
     graphics.fillRect(x - 15, 210, 30, 92);
@@ -1840,16 +1840,16 @@ function setupCentralArchMonsters(
 
     if (spotType === 0) {
       // Из левого угла
-      startX = CENTER_ARCH.x - 82;
-      targetX = CENTER_ARCH.x - 38;
+      startX = CENTER_ARCH.x - 72;
+      targetX = CENTER_ARCH.x - 20;
       targetY = shoulderY + 130;
       startY = targetY + 18;
       monster.setScale(1.36);
       monster.setRotation(0.06);
     } else if (spotType === 1) {
       // Из правого угла
-      startX = CENTER_ARCH.x + 82;
-      targetX = CENTER_ARCH.x + 38;
+      startX = CENTER_ARCH.x + 72;
+      targetX = CENTER_ARCH.x + 20;
       targetY = shoulderY + 130;
       startY = targetY + 18;
       monster.setScale(1.36);

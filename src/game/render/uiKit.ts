@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { playSfx } from '../core/audio';
 
 // ============================================================================
 // UI-НАБОР
@@ -42,6 +43,7 @@ export const UI_DEPTH = {
 export type IconKind =
   | 'torch'
   | 'flame'
+  | 'flash'
   | 'crystal'
   | 'star'
   | 'skull'
@@ -221,6 +223,26 @@ export function createIcon(
 
     case 'flame':
       flame();
+      break;
+
+    case 'flash':
+      // Крупное пламя с тёмным контуром и светлым ядром: читается даже
+      // поверх панели и не сливается с фоном, когда вспышка не готова.
+      graphics.fillStyle(0x05070c, 1);
+      graphics.fillPoints(
+        toPoints([0, -13, 8, -4, 7, 4, 0, 10, -7, 4, -8, -4]),
+        true
+      );
+      graphics.fillStyle(color, 1);
+      graphics.fillPoints(
+        toPoints([0, -10, 6, -3, 5, 3, 0, 8, -5, 3, -6, -3]),
+        true
+      );
+      graphics.fillStyle(0xfff7ed, 1);
+      graphics.fillPoints(
+        toPoints([0, -5, 3, -1, 2, 3, 0, 5, -2, 3, -3, -1]),
+        true
+      );
       break;
 
     case 'crystal':
@@ -431,6 +453,7 @@ export function createButton(
     container.setScale(1.02);
     if (!pressed) return;
     pressed = false;
+    playSfx(scene, 'uiClick');
     options.onClick();
   });
 
@@ -439,8 +462,8 @@ export function createButton(
 
 // ============================================================================
 // СЛАЙДЕР
-// Горизонтальный ползунок для настроек. Координаты — экранные: слайдер
-// добавляется в контейнер, который стоит в (0, 0), поэтому pointer.x
+// Горизонтальный ползунок для настроек. Координаты — мировые: слайдер
+// добавляется в контейнер, который стоит в (0, 0), поэтому pointer.worldX
 // напрямую переводится в значение.
 // ============================================================================
 
@@ -499,7 +522,7 @@ export function createSlider(
   };
 
   const onPointerMove = (pointer: Phaser.Input.Pointer): void => {
-    if (dragging) updateFromPointer(pointer.x);
+    if (dragging) updateFromPointer(pointer.worldX);
   };
   const onPointerUp = (): void => {
     dragging = false;
@@ -507,7 +530,7 @@ export function createSlider(
 
   hitArea.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
     dragging = true;
-    updateFromPointer(pointer.x);
+    updateFromPointer(pointer.worldX);
   });
 
   scene.input.on('pointermove', onPointerMove);

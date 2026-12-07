@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import soundtrackUrl from '../assets/audio/soundtrack.mp3';
+import { applySfxSettings, musicVolume, playSfx, SFX_ASSETS } from './core/audio';
 import { GAME_CONFIG, type EnemyConfig, type EnemyTypeKey } from './core/gameConfig';
 import { BOSS_CONFIG, type BossConfig, type BossTypeKey } from './core/bosses';
 import { LEVELS, getFloorIndex, isFloorEnd, type LevelConfig, type WaveConfig } from './core/waves';
@@ -67,6 +68,7 @@ import {
   type HudParts,
 } from './render/hud';
 import {
+  closeTopModal,
   drawGameOverScreen,
   drawPauseScreen,
   drawStartScreen,
@@ -245,6 +247,8 @@ export class GameScene extends Phaser.Scene {
 
   // Таймеры и Статистика
   private fireCooldown = 0;
+  /** Пока > 0, враги после спуска стоят и не атакуют. */
+  private graceTimer = 0;
   private survivalTime = 0;
   private score = 0;
   private killsCount = 0;
@@ -291,9 +295,29 @@ export class GameScene extends Phaser.Scene {
 
   preload(): void {
     this.load.audio('soundtrack', soundtrackUrl);
+    for (const [key, asset] of Object.entries(SFX_ASSETS)) {
+      this.load.audio(key, asset.url);
+    }
   }
 
   create(): void {
+    // Текстуры текста рисуются в повышенном разрешении, иначе камера с
+    // увеличением снова размывает глифы.
+    this.sys.events.on(
+      Phaser.Scenes.Events.ADDED_TO_SCENE,
+      (object: Phaser.GameObjects.GameObject) => {
+        if (object instanceof Phaser.GameObjects.Text) {
+          object.setResolution(GAME_CONFIG.RENDER.TEXT_RESOLUTION);
+        }
+      }
+    );
+
+    // Логическое поле остаётся 1280×720, но камера показывает его в
+    // увеличенном холсте — так весь кадр остаётся резким.
+    const camera = this.cameras.main;
+    camera.setZoom(GAME_CONFIG.RENDER.SCALE);
+    camera.centerOn(GAME_CONFIG.WORLD.WIDTH / 2, GAME_CONFIG.WORLD.HEIGHT / 2);
+
     // На телефоне включаем второй стик и кнопку паузы. Основной признак —
     // грубый указатель; запасной вариант — поддержка touch в Phaser.
     this.isTouchDevice =
@@ -397,15 +421,16 @@ export class GameScene extends Phaser.Scene {
 
     this.musicStarted = true;
     this.soundtrack.play();
-    this.fadeMusicTo(this.settings.muted ? 0 : this.settings.musicVolume);
+    this.fadeMusicTo(musicVolume(this.settings));
   }
 
   private applyAudioSettings(): void {
+    applySfxSettings(this.settings);
     if (!this.soundtrack) return;
 
     this.musicFade?.remove();
     this.musicFade = undefined;
-    this.soundtrack.setVolume(this.settings.muted ? 0 : this.settings.musicVolume);
+    this.soundtrack.setVolume(musicVolume(this.settings));
   }
 
   private fadeMusicTo(target: number): void {
@@ -523,6 +548,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.survivalTime += dt;
+    this.graceTimer = Math.max(0, this.graceTimer - dt);
     this.checkPhaseChange();
     this.updateInvulnerability(time, dt);
     this.updateTorchFlash(dt);
@@ -786,9 +812,12 @@ export class GameScene extends Phaser.Scene {
         ESC: Phaser.Input.Keyboard.KeyCodes.ESC,
       }) as typeof this.keys;
 
-      // ESC переключает паузу. Phaser не шлёт keydown-ESC на автоповтор,
-      // пока объект клавиши есть в addKeys, поэтому хватает одного слушателя.
-      this.input.keyboard.on('keydown-ESC', () => this.togglePause());
+      // ESC сначала закрывает верхнее окно (настройки, памятка, книга,
+      // испытания, улучшения), и только потом ставит паузу.
+      this.input.keyboard.on('keydown-ESC', () => {
+        if (closeTopModal()) return;
+        this.togglePause();
+      });
       // Q — «Вспышка факела». Слушатель висит всегда, но срабатывает
       // только в бою и при полной шкале (см. tryActivateFlash).
       this.input.keyboard.on('keydown-Q', () => this.tryActivateFlash());
@@ -799,7 +828,7 @@ export class GameScene extends Phaser.Scene {
 
       // Кнопка вспышки стоит ниже полосы HUD: не даём ей запускать стик
       // движения или выстрел — срабатывает только сама иконка.
-      if (this.isFlashButtonAt(pointer.x, pointer.y)) return;
+      if (this.isFlashButtonAt(pointer.worldX, pointer.worldY)) return;
 
       // На телефоне касание — это стик или прицел, а не клик мышью.
       if (this.isTouchDevice) {
@@ -842,29 +871,29 @@ export class GameScene extends Phaser.Scene {
   }
 
   private beginTouch(pointer: Phaser.Input.Pointer): void {
-    if (pointer.y < TOUCH_CONFIG.HUD_SAFE_HEIGHT) return;
-    if (this.isFlashButtonAt(pointer.x, pointer.y)) return;
+    if (pointer.worldY < TOUCH_CONFIG.HUD_SAFE_HEIGHT) return;
+    if (this.isFlashButtonAt(pointer.worldX, pointer.worldY)) return;
 
-    if (pointer.x < GAME_CONFIG.WORLD.WIDTH / 2) {
+    if (pointer.worldX < GAME_CONFIG.WORLD.WIDTH / 2) {
       if (this.touchMovePointerId !== null) return;
       this.touchMovePointerId = pointer.id;
-      this.touchMoveOrigin.set(pointer.x, pointer.y);
+      this.touchMoveOrigin.set(pointer.worldX, pointer.worldY);
       this.touchMove.set(0, 0);
-      this.touchControls?.showMove(pointer.x, pointer.y);
+      this.touchControls?.showMove(pointer.worldX, pointer.worldY);
       return;
     }
 
     if (this.touchAimPointerId !== null) return;
     this.touchAimPointerId = pointer.id;
-    this.touchAimOrigin.set(pointer.x, pointer.y);
+    this.touchAimOrigin.set(pointer.worldX, pointer.worldY);
     this.touchAimAngle = null;
-    this.touchControls?.showAim(pointer.x, pointer.y);
+    this.touchControls?.showAim(pointer.worldX, pointer.worldY);
   }
 
   private updateTouchPointer(pointer: Phaser.Input.Pointer): void {
     if (pointer.id === this.touchMovePointerId) {
-      const dx = pointer.x - this.touchMoveOrigin.x;
-      const dy = pointer.y - this.touchMoveOrigin.y;
+      const dx = pointer.worldX - this.touchMoveOrigin.x;
+      const dy = pointer.worldY - this.touchMoveOrigin.y;
       const distance = Math.hypot(dx, dy);
       const limit = TOUCH_CONFIG.JOYSTICK_RADIUS;
       const scale = distance > limit ? limit / distance : 1;
@@ -880,8 +909,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateTouchAim(pointer: Phaser.Input.Pointer): void {
-    const dx = pointer.x - this.touchAimOrigin.x;
-    const dy = pointer.y - this.touchAimOrigin.y;
+    const dx = pointer.worldX - this.touchAimOrigin.x;
+    const dy = pointer.worldY - this.touchAimOrigin.y;
     const distance = Math.hypot(dx, dy);
     const limit = TOUCH_CONFIG.JOYSTICK_RADIUS;
     const scale = distance > limit ? limit / distance : 1;
@@ -1159,6 +1188,7 @@ export class GameScene extends Phaser.Scene {
     this.fireCooldown = this.getFireCooldown();
     this.shotsFired++;
     this.shotRecoil = SHOT_RECOIL_DURATION;
+    playSfx(this, 'shoot');
 
     this.spawnPlayerProjectile(this.aimAngle);
 
@@ -1468,6 +1498,7 @@ export class GameScene extends Phaser.Scene {
       attempt: this.runAttempt,
     });
     this.boons.add(key);
+    playSfx(this, 'levelUp');
 
     // Часть даров срабатывает сразу: здоровье, лечение и пересчёт света.
     if (key === 'VITALITY') {
@@ -1585,6 +1616,7 @@ export class GameScene extends Phaser.Scene {
     const spawnY = HEIGHT * 0.3;
     const visual = createBossVisual(this, key, cfg, spawnX, spawnY);
 
+    playSfx(this, 'bossRoar');
     createSpawnEffect(this, spawnX, spawnY, cfg.strokeColor, 20);
     this.playSpawnAppear(visual.container);
 
@@ -1634,13 +1666,15 @@ export class GameScene extends Phaser.Scene {
       // Попадания снарядов ниже обрабатываются всегда, поэтому оглушение
       // не превращает тень в неуязвимую.
       const stunned = e.stunTimer > 0;
+      // Передышка после спуска: враги уже на поле, но ещё не двигаются.
+      const frozen = this.graceTimer > 0;
       if (stunned) {
         e.stunTimer = Math.max(0, e.stunTimer - dt);
       }
 
       let removed = false;
 
-      if (stunned) {
+      if (stunned || frozen) {
         // Движение и атаки пропускаем, но визуал и попадания работают.
       } else if (e.behavior === 'CHASER') {
         removed = this.updateChaserEnemy(e, dt, dist, angle, i, time);
@@ -2343,6 +2377,7 @@ export class GameScene extends Phaser.Scene {
       : 0;
     this.invulnTimer = GAME_CONFIG.PLAYER.INVULN_DURATION + invulnBonus;
 
+    playSfx(this, 'hurt');
     createDamageEffect(this, this.playerX, this.playerY);
     this.cameras.main.shake(180, 0.014);
 
@@ -2570,28 +2605,28 @@ export class GameScene extends Phaser.Scene {
     this.startGame();
   }
 
-  /** Плавно гасит меню и только потом начинает новый спуск. */
+  /** Запускает спуск сразу, без кадра с лагерем между меню и переходом. */
   private startGame(): void {
     if (this.startingRun) return;
     // Закрытую локацию запустить нельзя.
     if (this.selectedLevel >= this.profile.unlockedLevels) return;
     this.startingRun = true;
 
-    this.tweens.add({
-      targets: this.uiOverlay,
-      alpha: 0,
-      duration: 340,
-      ease: 'Quad.easeIn',
-      onComplete: () => {
-        this.uiOverlay.setAlpha(1);
-        // Меню больше не нужно: под переходом остаётся только арена.
-        this.uiOverlay.removeAll(true);
-        playLocationTransition(this, this.uiOverlay, this.selectedLevel, () => {
-          this.startingRun = false;
-          this.beginRun();
-        });
+    // Меню убираем в том же кадре, где создаётся переход: арена под ним
+    // не успевает мелькнуть. Переход живёт отдельно от uiOverlay, чтобы
+    // beginRun мог спокойно очистить оверлей.
+    this.uiOverlay.removeAll(true);
+    const transitionLayer = this.add.container(0, 0).setDepth(100);
+    playLocationTransition(
+      this,
+      transitionLayer,
+      this.selectedLevel,
+      () => {
+        transitionLayer.destroy(true);
+        this.startingRun = false;
       },
-    });
+      () => this.beginRun()
+    );
   }
 
   /** Сбрасывает партию и запускает первую волну выбранной локации. */
@@ -2670,6 +2705,8 @@ export class GameScene extends Phaser.Scene {
     this.waveActive = false;
     this.guaranteedQueue = [];
     this.bossAddsTimer = 0;
+    // Первые полторы секунды после спуска тени стоят: игрок осматривается.
+    this.graceTimer = GAME_CONFIG.RUN.START_GRACE;
 
     this.uiOverlay.removeAll(true);
     this.hud.container.setVisible(true).setAlpha(0);
@@ -2785,6 +2822,7 @@ export class GameScene extends Phaser.Scene {
     if (this.gameState === 'GAMEOVER' || this.gameState === 'VICTORY') return;
 
     this.gameState = 'GAMEOVER';
+    playSfx(this, 'gameOver');
     clearAllNotices(this);
     this.hud.container.setVisible(false);
     hideBossBar(this.hud);
@@ -2810,6 +2848,7 @@ export class GameScene extends Phaser.Scene {
     if (this.gameState === 'GAMEOVER' || this.gameState === 'VICTORY') return;
 
     this.gameState = 'VICTORY';
+    playSfx(this, 'gameSuccess');
     clearAllNotices(this);
     this.hud.container.setVisible(false);
     hideBossBar(this.hud);

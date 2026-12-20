@@ -356,7 +356,7 @@ Pages:
 
 - [`HOMEWORKS_REPORTS.md`](./HOMEWORKS_REPORTS.md) — сводка по пяти домашним заданиям: коммиты, проверка, ограничения и три ответа по второй практике.
 - [`PLAYTEST_NOTES.md`](./PLAYTEST_NOTES.md) — тест в Zoom на сборке до графического паса, проблемы, графические и UX-правки до десяти локаций, повторный тест и два молчаливых теста.
-- [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md) — сборка, два браузера, телефон, сессия 10–15 минут и три этапа сложности.
+- [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md) — короткие заметки: длинная сессия, браузеры, телефон, известные технические проблемы и что исправлено.
 - [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md) — вопросы, девять целей, параметры, порядок событий, проверка и отчёт с заглушками.
 - Отчёты по этапам: [`STAGE_1_REPORT.md`](./STAGE_1_REPORT.md), [`STAGE_2_REPORT.md`](./STAGE_2_REPORT.md), [`STAGE_3_REPORT.md`](./STAGE_3_REPORT.md), [`STAGE_4_REPORT.md`](./STAGE_4_REPORT.md), [`STAGE_5_REPORT.md`](./STAGE_5_REPORT.md).
 - Тематические отчёты: [`MOBILE_UI_REPORT.md`](./MOBILE_UI_REPORT.md), [`AUDIO_REPORT.md`](./AUDIO_REPORT.md), [`ANALYTICS_REPORT.md`](./ANALYTICS_REPORT.md), [`WORLD_REPORT.md`](./WORLD_REPORT.md), [`PROGRESSION_REPORT.md`](./PROGRESSION_REPORT.md).
@@ -368,7 +368,7 @@ Pages:
 - Процедурная графика и частицы на боссах могут просаживать FPS на слабых устройствах.
 - На телефоне мелкие детали обликов и заклёпки читаются хуже, чем на мониторе.
 - Звук запускается только после первого жеста пользователя — это ограничение браузеров.
-- Нет замеров на нескольких реальных телефонах и слабых ноутбуках; перед публикацией стоит повторить чек-лист из [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md).
+- Проверка выполнена на одном ПК и одном телефоне; остальные устройства не проверялись — список открытых проблем есть в [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md).
 
 ## Журнал изменений
 

@@ -2,7 +2,7 @@
 
 **Коммиты:** [`e17978d`](https://github.com/Gaz1x/torch-of-the-crypt/commit/e17978d3c5b9d3bdbe7b843904539bb037bd0791), [`4e968f1`](https://github.com/Gaz1x/torch-of-the-crypt/commit/4e968f174b9199205356cce75c30b3aa65e0f7ef), [`0a34ad1`](https://github.com/Gaz1x/torch-of-the-crypt/commit/0a34ad114fab0a3053ee6f3aa6f7b6afcd06292a), [`9da0d5f`](https://github.com/Gaz1x/torch-of-the-crypt/commit/9da0d5fe4e02134489a51a5f669cedae31ec9111), [`d07ceb9`](https://github.com/Gaz1x/torch-of-the-crypt/commit/d07ceb932874721b96502dce18b0399cbe60569a).
 
-**Кратко:** полноэкранное адаптивное окно, мобильные стики, прицел и выстрел на телефоне, кнопка вспышки, резкость текста, закрытие окон и переход-спуск. Ниже — разделы журнала изменений; проверка на телефоне описана в [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md), тесты — в [`PLAYTEST_NOTES.md`](./PLAYTEST_NOTES.md).
+**Кратко:** полноэкранное адаптивное окно, мобильные стики, прицел и выстрел на телефоне, кнопка вспышки, резкость текста, закрытие окон и переход-спуск. Ниже — разделы журнала изменений; короткая проверка на телефоне — в [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md), тесты — в [`PLAYTEST_NOTES.md`](./PLAYTEST_NOTES.md).
 
 ---
 

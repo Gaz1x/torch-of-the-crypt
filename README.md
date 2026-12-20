@@ -21,6 +21,9 @@
 - [Аналитика](#аналитика)
 - [Звуки](#звуки)
 - [Сборка и публикация](#сборка-и-публикация)
+- [Домашние задания и отчёты](#домашние-задания-и-отчёты)
+- [Известные проблемы](#известные-проблемы)
+- [Журнал изменений](#журнал-изменений)
 
 ## Об игре
 
@@ -241,7 +244,7 @@ npm run preview
 | Событие | Когда | Параметры |
 | --- | --- | --- |
 | `game_ready` | лагерь показан впервые за визит | — |
-| `run_start` | начался спуск | `location` 1–5, `attempt`, `control` |
+| `run_start` | начался спуск | `location` 1–10, `attempt`, `control` |
 | `floor_reached` | первый заход на этаж II или III | `floor` 2–3, `location`, `attempt` |
 | `boss_reached` | вышла боссовая волна | `location`, `attempt` |
 | `run_end` | смерть, победа или выход в лагерь | `result`, `location`, `attempt`, `max_floor`, `max_wave`, `duration`, `score`, `kills`, `daily` |
@@ -268,6 +271,11 @@ npm run preview
 Чтобы узнать, какой дар выбрали, какое улучшение купили, до какого этажа
 дошли и сколько проходят ежедневные спуски, достаточно целей: `boon_pick`,
 `upgrade_buy`, `floor_reached`, `daily_start`, `daily_finish`.
+
+Целей в Метрике — девять: `game_ready`, `run_start`, `floor_reached`, `run_end`,
+`boon_pick`, `upgrade_buy`, `daily_start`, `daily_finish`, `retry_click`.
+Остальные события помогают читать воронку. Полный план, проверка и отчёт —
+в [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md).
 
 ## Звуки
 
@@ -344,6 +352,24 @@ Pages:
 4. открой вкладку **Actions** и дождись успешного `Deploy to GitHub Pages`;
 5. ссылка на игру появится в deployment и в разделе Pages.
 
+## Домашние задания и отчёты
+
+- [`HOMEWORKS_REPORTS.md`](./HOMEWORKS_REPORTS.md) — сводка по пяти домашним заданиям: коммиты, проверка, ограничения и три ответа по второй практике.
+- [`PLAYTEST_NOTES.md`](./PLAYTEST_NOTES.md) — тест в Zoom на сборке до графического паса, проблемы, графические и UX-правки до десяти локаций, повторный тест и два молчаливых теста.
+- [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md) — сборка, два браузера, телефон, сессия 10–15 минут и три этапа сложности.
+- [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md) — вопросы, девять целей, параметры, порядок событий, проверка и отчёт с заглушками.
+- Отчёты по этапам: [`STAGE_1_REPORT.md`](./STAGE_1_REPORT.md), [`STAGE_2_REPORT.md`](./STAGE_2_REPORT.md), [`STAGE_3_REPORT.md`](./STAGE_3_REPORT.md), [`STAGE_4_REPORT.md`](./STAGE_4_REPORT.md), [`STAGE_5_REPORT.md`](./STAGE_5_REPORT.md).
+- Тематические отчёты: [`MOBILE_UI_REPORT.md`](./MOBILE_UI_REPORT.md), [`AUDIO_REPORT.md`](./AUDIO_REPORT.md), [`ANALYTICS_REPORT.md`](./ANALYTICS_REPORT.md), [`WORLD_REPORT.md`](./WORLD_REPORT.md), [`PROGRESSION_REPORT.md`](./PROGRESSION_REPORT.md).
+
+## Известные проблемы
+
+- JS-чанк больше 500 kB: в нём Phaser и вся логика игры (1.65 MB, 438 kB в gzip); на медленной сети первая загрузка заметна.
+- `game_over_bad_chest.wav` занимает около 1 MB; при желании его можно перекодировать в OGG или MP3.
+- Процедурная графика и частицы на боссах могут просаживать FPS на слабых устройствах.
+- На телефоне мелкие детали обликов и заклёпки читаются хуже, чем на мониторе.
+- Звук запускается только после первого жеста пользователя — это ограничение браузеров.
+- Нет замеров на нескольких реальных телефонах и слабых ноутбуках; перед публикацией стоит повторить чек-лист из [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md).
+
 ## Журнал изменений
 
-История правок и решений — в [`CHANGELOG.md`](./CHANGELOG.md).
+История правок и решений — в [`CHANGELOG.md`](./CHANGELOG.md), подробности по этапам — в отчётах выше.

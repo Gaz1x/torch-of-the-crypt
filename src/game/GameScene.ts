@@ -236,6 +236,8 @@ export class GameScene extends Phaser.Scene {
   private maxFloorReached = 1;
   /** game_ready отправляется один раз за визит — при первом показе лагеря. */
   private campTracked = false;
+  /** Сколько локаций уже отметили в этом визите целями location_N_unlocked. */
+  private trackedLocations = 0;
 
   /** Текущая локация: её этажи и волны. */
   private get level(): LevelConfig {
@@ -2635,12 +2637,25 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Метрика: открытые локации. Каждая отмечается один раз за визит строго по
+   * возрастанию — так воронка location_1 → … → location_10 складывается и у
+   * новых, и у вернувшихся игроков.
+   */
+  private trackUnlockedLocations(): void {
+    while (this.trackedLocations < this.profile.unlockedLevels) {
+      this.trackedLocations += 1;
+      track(`location_${this.trackedLocations}_unlocked`);
+    }
+  }
+
   private showStartScreen(): void {
     // Первый показ лагеря за визит — точка «игра загрузилась до меню».
     if (!this.campTracked) {
       this.campTracked = true;
       track('game_ready');
     }
+    this.trackUnlockedLocations();
 
     this.gameState = 'START';
     this.pendingDailyRun = null;
@@ -2891,6 +2906,8 @@ export class GameScene extends Phaser.Scene {
     this.runDaily = null;
 
     this.profile = reward.profile;
+    // Победа могла открыть следующую локацию — отмечаем целью сразу.
+    this.trackUnlockedLocations();
 
     // Достижения проверяются после записи забега: бестиарий уже пополнен.
     const newAchievements = evaluateAchievements(this.profile);

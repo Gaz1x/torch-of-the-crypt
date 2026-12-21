@@ -244,6 +244,7 @@ npm run preview
 | Событие | Когда | Параметры |
 | --- | --- | --- |
 | `game_ready` | лагерь показан впервые за визит | — |
+| `location_1_unlocked` … `location_10_unlocked` | локация N стала доступна: один раз за визит по возрастанию, а победа сразу добавляет новую | — |
 | `run_start` | начался спуск | `location` 1–10, `attempt`, `control` |
 | `floor_reached` | первый заход на этаж II или III | `floor` 2–3, `location`, `attempt` |
 | `boss_reached` | вышла боссовая волна | `location`, `attempt` |
@@ -268,14 +269,20 @@ npm run preview
 видны в отчёте **«Параметры событий»** (`Отчёты → Содержание → Параметры
 событий`), но только если для события заведена отдельная JavaScript-цель.
 
-Чтобы узнать, какой дар выбрали, какое улучшение купили, до какого этажа
-дошли и сколько проходят ежедневные спуски, достаточно целей: `boon_pick`,
-`upgrade_buy`, `floor_reached`, `daily_start`, `daily_finish`.
+Чтобы узнать, какой дар выбрали, какое улучшение купили, до какого этажа и
+локации дошли и сколько проходят ежедневные спуски, достаточно целей:
+`boon_pick`, `upgrade_buy`, `floor_reached`, `location_1_unlocked` …
+`location_10_unlocked`, `daily_start`, `daily_finish`.
 
-Целей в Метрике — девять: `game_ready`, `run_start`, `floor_reached`, `run_end`,
-`boon_pick`, `upgrade_buy`, `daily_start`, `daily_finish`, `retry_click`.
-Остальные события помогают читать воронку. Полный план, проверка и отчёт —
-в [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md).
+Целей в Метрике — девятнадцать: девять основных (`game_ready`, `run_start`,
+`floor_reached`, `run_end`, `boon_pick`, `upgrade_buy`, `daily_start`,
+`daily_finish`, `retry_click`) и десять локационных `location_1_unlocked` …
+`location_10_unlocked`. Локационные цели при каждом показе лагеря досылаются
+по возрастанию, а победа сразу добавляет новую, поэтому из них собирается
+воронка `location_1_unlocked` → … → `location_10_unlocked` на 10 шагов (окно
+«в рамках визита»). Остальные события помогают читать воронку, но для
+отчётов им тоже нужны отдельные цели. Полный план, проверка, воронки и
+отчёт — в [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md).
 
 ## Звуки
 
@@ -357,7 +364,7 @@ Pages:
 - [`HOMEWORKS_REPORTS.md`](./HOMEWORKS_REPORTS.md) — сводка по пяти домашним заданиям: коммиты, проверка, ограничения и три ответа по второй практике.
 - [`PLAYTEST_NOTES.md`](./PLAYTEST_NOTES.md) — тест в Zoom на сборке до графического паса, проблемы, графические и UX-правки до десяти локаций, повторный тест и два молчаливых теста.
 - [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md) — короткие заметки: длинная сессия, браузеры, телефон, известные технические проблемы и что исправлено.
-- [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md) — вопросы, девять целей, параметры, порядок событий, проверка и отчёт с заглушками.
+- [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md) — вопросы, 19 целей, параметры, порядок событий, воронка по локациям, проверка и отчёт с заглушками.
 - Отчёты по этапам: [`STAGE_1_REPORT.md`](./STAGE_1_REPORT.md), [`STAGE_2_REPORT.md`](./STAGE_2_REPORT.md), [`STAGE_3_REPORT.md`](./STAGE_3_REPORT.md), [`STAGE_4_REPORT.md`](./STAGE_4_REPORT.md), [`STAGE_5_REPORT.md`](./STAGE_5_REPORT.md).
 - Тематические отчёты: [`MOBILE_UI_REPORT.md`](./MOBILE_UI_REPORT.md), [`AUDIO_REPORT.md`](./AUDIO_REPORT.md), [`ANALYTICS_REPORT.md`](./ANALYTICS_REPORT.md), [`WORLD_REPORT.md`](./WORLD_REPORT.md), [`PROGRESSION_REPORT.md`](./PROGRESSION_REPORT.md).
 

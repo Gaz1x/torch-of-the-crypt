@@ -7,7 +7,11 @@ import {
   type RankLetter,
   type RankResult,
 } from '../core/profile';
-import { DEFAULT_SETTINGS, type GameSettings } from '../core/settings';
+import {
+  DEFAULT_SETTINGS,
+  type AimAssistLevel,
+  type GameSettings,
+} from '../core/settings';
 import { track } from '../core/analytics';
 import { playSynth } from '../core/synth';
 import type { BoonDefinition, BoonKey, BoonRarity } from '../core/boons';
@@ -436,10 +440,11 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
   addRow(
     'УПРАВЛЕНИЕ',
     isTouchUi()
-      ? 'Левая половина экрана — стик движения\n' +
-          'Правая половина — стик прицела и огня\n' +
-          'Слева под HUD — рывок, справа — вспышка\n' +
-          'Верхняя кнопка HUD — пауза'
+      ? 'Левая половина — стик движения\n' +
+          'Правая — прицел, огонь и линия прицела\n' +
+          'Рывок слева, вспышка справа — ниже HUD\n' +
+          'Помощь прицела — в настройках\n' +
+          'Пауза — кнопка II в HUD'
       : 'WASD или стрелки — движение\n' +
           'Мышь — прицел, ЛКМ или Пробел — выстрел\n' +
           'Shift — рывок, Q — вспышка факела\n' +
@@ -535,6 +540,11 @@ function createSettingsModal(
 ): SettingsModal {
   const width = WORLD_WIDTH;
   const height = WORLD_HEIGHT;
+  // На телефоне добавляется строка помощи прицела, поэтому панель выше.
+  const touch = isTouchUi();
+  const panelHeight = touch ? 475 : 455;
+  const muteY = touch ? 526 : 486;
+  const buttonsY = touch ? 582 : 554;
 
   // Контейнер стоит в (0, 0), чтобы координаты слайдеров совпадали
   // с мировыми координатами указателя.
@@ -546,7 +556,7 @@ function createSettingsModal(
     .setInteractive();
   modal.add(backdrop);
 
-  const panel = createPanel(scene, 330, 145, 620, 455, UI_COLORS.mana);
+  const panel = createPanel(scene, 330, 145, 620, panelHeight, UI_COLORS.mana);
   modal.add(panel);
 
   const title = scene.add.text(width / 2, 192, 'НАСТРОЙКИ', {
@@ -591,6 +601,18 @@ function createSettingsModal(
     sfxValue.setText(`${Math.round(current.sfxVolume * 100)}%`);
   };
 
+  const AIM_LABELS: Record<AimAssistLevel, string> = {
+    off: 'ВЫКЛ',
+    weak: 'СЛАБАЯ',
+    strong: 'СИЛЬНАЯ',
+  };
+  const AIM_ORDER: AimAssistLevel[] = ['off', 'weak', 'strong'];
+  let aimButton: ReturnType<typeof createButton> | null = null;
+
+  const refreshAim = (): void => {
+    aimButton?.label.setText(`ПОМОЩЬ ПРИЦЕЛА: ${AIM_LABELS[current.aimAssist]}`);
+  };
+
   const apply = (next: GameSettings): void => {
     current = next;
     refreshValues();
@@ -609,7 +631,22 @@ function createSettingsModal(
     onChange: (value) => apply({ ...current, sfxVolume: value }),
   });
 
-  const muteButton = createButton(scene, width / 2, 486, 280, 44, '', {
+  if (touch) {
+    aimButton = createButton(scene, width / 2, 470, 360, 38, '', {
+      variant: 'ghost',
+      accent: UI_COLORS.mana,
+      accentHex: '#7dd3fc',
+      onClick: () => {
+        const next = AIM_ORDER[(AIM_ORDER.indexOf(current.aimAssist) + 1) % AIM_ORDER.length];
+        current = { ...current, aimAssist: next };
+        refreshAim();
+        controller.update(current);
+      },
+      fontSize: 12,
+    });
+  }
+
+  const muteButton = createButton(scene, width / 2, muteY, 280, 44, '', {
     variant: 'secondary',
     onClick: () => {
       current = { ...current, muted: !current.muted };
@@ -624,7 +661,7 @@ function createSettingsModal(
     muteButton.label.setColor(current.muted ? '#fca5a5' : '#e2e8f0');
   }
 
-  const resetButton = createButton(scene, width / 2 - 130, 554, 220, 46, 'СБРОСИТЬ', {
+  const resetButton = createButton(scene, width / 2 - 130, buttonsY, 220, 46, 'СБРОСИТЬ', {
     variant: 'ghost',
     accent: UI_COLORS.brass,
     accentHex: '#f0c674',
@@ -634,12 +671,13 @@ function createSettingsModal(
       sfxSlider.setValue(current.sfxVolume);
       refreshValues();
       refreshMute();
+      refreshAim();
       controller.update(current);
     },
     fontSize: 12,
   });
 
-  const closeButton = createButton(scene, width / 2 + 130, 554, 220, 46, 'ЗАКРЫТЬ', {
+  const closeButton = createButton(scene, width / 2 + 130, buttonsY, 220, 46, 'ЗАКРЫТЬ', {
     variant: 'secondary',
     onClick: () => close(),
     fontSize: 13,
@@ -660,17 +698,19 @@ function createSettingsModal(
     closeButton.container,
     closeX,
   ]);
+  if (aimButton) modal.add(aimButton.container);
   screen.add(modal);
 
   addBackdropClose(
     backdrop,
-    { left: 330, top: 145, right: 950, bottom: 600 },
+    { left: 330, top: 145, right: 950, bottom: 145 + panelHeight },
     () => close()
   );
   registerModal(modal, () => close());
 
   refreshValues();
   refreshMute();
+  refreshAim();
 
   const open = (): void => {
     current = { ...controller.settings };
@@ -678,6 +718,7 @@ function createSettingsModal(
     sfxSlider.setValue(current.sfxVolume);
     refreshValues();
     refreshMute();
+    refreshAim();
     modal.setVisible(true);
     modal.setAlpha(0);
     scene.tweens.add({

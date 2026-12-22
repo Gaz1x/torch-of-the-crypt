@@ -141,6 +141,8 @@ export class GameScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Container;
   private playerVisual!: PlayerVisual;
   private cooldownArc!: Phaser.GameObjects.Graphics;
+  /** Пунктир прицела на телефоне: показывает, куда полетит снаряд. */
+  private aimGuide!: Phaser.GameObjects.Graphics;
   private invulnRing!: Phaser.GameObjects.Arc;
   private playerX: number = GAME_CONFIG.PLAYER.START_X;
   private playerY: number = GAME_CONFIG.PLAYER.START_Y;
@@ -158,6 +160,9 @@ export class GameScene extends Phaser.Scene {
   /** Направление текущего рывка (единичный вектор). */
   private dashDirX = 0;
   private dashDirY = 0;
+  /** Последнее ненулевое направление движения: рывок после отпускания стика. */
+  private lastMoveX = 0;
+  private lastMoveY = 0;
   /** Накопитель для расталкивания врагов: пересчитываем не каждый кадр. */
   private separationTimer = 0;
   /** Часы анимации фигуры и таймер пыли шагов. */
@@ -375,6 +380,8 @@ export class GameScene extends Phaser.Scene {
     );
     this.player = this.playerVisual.container;
     this.cooldownArc = this.add.graphics().setDepth(13);
+    // Линия прицела лежит поверх тьмы, но под HUD.
+    this.aimGuide = this.add.graphics().setDepth(21).setVisible(false);
 
     // Кольцо неуязвимости: видно только после полученного урона.
     this.invulnRing = this.add.circle(
@@ -558,6 +565,7 @@ export class GameScene extends Phaser.Scene {
       this.updateFigureAnimation(dt, 0, 0);
       this.player.setAlpha(1);
       this.invulnRing.setVisible(false);
+      this.aimGuide.setVisible(false);
       this.lowHpVignette.setVisible(false);
       this.renderDarkness();
       return;
@@ -961,9 +969,46 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // Прицел хранится «как есть»: рыцарь смотрит точно туда, куда ведёт палец,
-    // и снаряд летит по этому же углу без доводки.
-    this.touchAimAngle = Math.atan2(dy, dx);
+    // Рыцарь смотрит туда, куда ведёт палец; помощь прицела лишь мягко
+    // доворачивает угол к ближайшей тени внутри узкого конуса.
+    this.touchAimAngle = this.applyAimAssist(Math.atan2(dy, dx));
+  }
+
+  /**
+   * Слабая доводка прицела на телефоне. Цель выбирается не просто ближайшая,
+   * а ближайшая к лучу: иначе помощь тянула бы снаряд в сторону.
+   */
+  private applyAimAssist(angle: number): number {
+    const mode = this.settings.aimAssist;
+    if (mode === 'off') return angle;
+
+    const { RANGE, ANGLE, WEAK_STRENGTH, STRONG_STRENGTH } = GAME_CONFIG.AIM_ASSIST;
+    let best: EnemyEntity | null = null;
+    let bestScore = Infinity;
+
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0) continue;
+      const distance = Phaser.Math.Distance.Between(this.playerX, this.playerY, enemy.x, enemy.y);
+      if (distance > RANGE || distance < 1) continue;
+
+      const targetAngle = Phaser.Math.Angle.Between(this.playerX, this.playerY, enemy.x, enemy.y);
+      const delta = Math.abs(Phaser.Math.Angle.Wrap(targetAngle - angle));
+      if (delta > ANGLE) continue;
+
+      // Чем ближе враг к лучу, тем выгоднее; расстояние — второй критерий.
+      const score = distance + delta * 400;
+      if (score < bestScore) {
+        bestScore = score;
+        best = enemy;
+      }
+    }
+
+    if (!best) return angle;
+
+    const targetAngle = Phaser.Math.Angle.Between(this.playerX, this.playerY, best.x, best.y);
+    const delta = Phaser.Math.Angle.Wrap(targetAngle - angle);
+    const strength = mode === 'strong' ? STRONG_STRENGTH : WEAK_STRENGTH;
+    return angle + delta * strength;
   }
 
   private endTouchPointer(pointer: Phaser.Input.Pointer): void {
@@ -977,6 +1022,7 @@ export class GameScene extends Phaser.Scene {
       this.touchAimPointerId = null;
       this.touchAimAngle = null;
       this.touchControls?.hideAim();
+      this.aimGuide.setVisible(false);
     }
   }
 
@@ -987,16 +1033,24 @@ export class GameScene extends Phaser.Scene {
     this.touchAimAngle = null;
     this.touchControls?.hideMove();
     this.touchControls?.hideAim();
+    this.aimGuide.setVisible(false);
   }
 
   /** Текущий ввод движения: левый стик на телефоне или WASD/стрелки. */
   private getMoveInput(): { x: number; y: number } {
     if (this.touchMovePointerId !== null) {
-      // Аналоговый стик: скорость зависит от того, как далеко отведён палец.
-      if (Math.hypot(this.touchMove.x, this.touchMove.y) >= TOUCH_CONFIG.DEADZONE) {
-        return { x: this.touchMove.x, y: this.touchMove.y };
-      }
-      return { x: 0, y: 0 };
+      // Аналоговый стик: у центра скорость растёт мягче, у края выходит на
+      // полную. Так проще точно подходить к теням и не терять рывок с места.
+      const magnitude = Math.hypot(this.touchMove.x, this.touchMove.y);
+      if (magnitude < TOUCH_CONFIG.DEADZONE) return { x: 0, y: 0 };
+
+      const normalized = Math.min(1, magnitude);
+      const curved = Math.pow(
+        (normalized - TOUCH_CONFIG.DEADZONE) / (1 - TOUCH_CONFIG.DEADZONE),
+        TOUCH_CONFIG.MOVE_CURVE
+      );
+      const scale = curved / magnitude;
+      return { x: this.touchMove.x * scale, y: this.touchMove.y * scale };
     }
 
     let x = 0;
@@ -1023,7 +1077,15 @@ export class GameScene extends Phaser.Scene {
 
     const input = this.getMoveInput();
     const hasInput = Math.hypot(input.x, input.y) > 0.01;
-    const angle = hasInput ? Math.atan2(input.y, input.x) : this.aimAngle;
+    // На телефоне палец часто отпускает стик перед нажатием кнопки рывка.
+    // В этом случае рывок идёт в последнюю сторону движения, а не в прицел.
+    const hasLastMove =
+      this.isTouchDevice && (this.lastMoveX !== 0 || this.lastMoveY !== 0);
+    const angle = hasInput
+      ? Math.atan2(input.y, input.x)
+      : hasLastMove
+        ? Math.atan2(this.lastMoveY, this.lastMoveX)
+        : this.aimAngle;
 
     this.dashDirX = Math.cos(angle);
     this.dashDirY = Math.sin(angle);
@@ -1039,6 +1101,11 @@ export class GameScene extends Phaser.Scene {
     const input = this.getMoveInput();
     let vx = input.x;
     let vy = input.y;
+
+    if (Math.hypot(input.x, input.y) > 0.01) {
+      this.lastMoveX = input.x;
+      this.lastMoveY = input.y;
+    }
 
     const { WIDTH, HEIGHT, PADDING } = GAME_CONFIG.WORLD;
 
@@ -1095,6 +1162,55 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.player.setRotation(this.aimAngle);
+    this.updateAimGuide();
+  }
+
+  /** Пунктирная линия от рыцаря по текущему углу прицела на телефоне. */
+  private updateAimGuide(): void {
+    if (!this.isTouchDevice || this.touchAimPointerId === null || this.touchAimAngle === null) {
+      this.aimGuide.setVisible(false);
+      return;
+    }
+
+    const length = TOUCH_CONFIG.AIM_GUIDE_LENGTH;
+    const startX = this.playerX + Math.cos(this.aimAngle) * (GAME_CONFIG.PLAYER.RADIUS + 10);
+    const startY = this.playerY + Math.sin(this.aimAngle) * (GAME_CONFIG.PLAYER.RADIUS + 10);
+    const endX = startX + Math.cos(this.aimAngle) * length;
+    const endY = startY + Math.sin(this.aimAngle) * length;
+
+    this.aimGuide.clear();
+    this.aimGuide.lineStyle(2, 0x7dd3fc, 0.3);
+
+    // Пунктир из коротких отрезков: линия не закрывает тени и читается как
+    // подсказка, а не как луч урона.
+    const segments = 5;
+    for (let i = 0; i < segments; i += 1) {
+      const from = i / segments;
+      const to = from + 0.5 / segments;
+      this.aimGuide.lineBetween(
+        startX + (endX - startX) * from,
+        startY + (endY - startY) * from,
+        startX + (endX - startX) * to,
+        startY + (endY - startY) * to
+      );
+    }
+
+    const arrow = 8;
+    this.aimGuide.lineStyle(2, 0x7dd3fc, 0.5);
+    this.aimGuide.lineBetween(
+      endX,
+      endY,
+      endX - Math.cos(this.aimAngle - 0.5) * arrow,
+      endY - Math.sin(this.aimAngle - 0.5) * arrow
+    );
+    this.aimGuide.lineBetween(
+      endX,
+      endY,
+      endX - Math.cos(this.aimAngle + 0.5) * arrow,
+      endY - Math.sin(this.aimAngle + 0.5) * arrow
+    );
+
+    this.aimGuide.setVisible(true);
   }
 
   /**
@@ -2708,6 +2824,9 @@ export class GameScene extends Phaser.Scene {
     this.dashCooldown = 0;
     this.dashDirX = 0;
     this.dashDirY = 0;
+    this.lastMoveX = 0;
+    this.lastMoveY = 0;
+    this.aimGuide.setVisible(false);
   }
 
   /** Перерисовывает фон, если в лагере выбрана другая локация. */

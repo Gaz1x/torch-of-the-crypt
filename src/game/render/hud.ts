@@ -84,9 +84,11 @@ export interface HudButton {
 // На компьютере обе кнопки стоят рядом под левой панелью, на телефоне —
 // по краям под HUD: рывок слева, вспышка справа.
 const FLASH_BUTTON_DESKTOP: HudButton = { x: 70, y: 196, radius: 40, hitRadius: 48 };
-const FLASH_BUTTON_TOUCH: HudButton = { x: 1210, y: 196, radius: 40, hitRadius: 48 };
+// На телефоне способности опущены к большим пальцам: до верхней полосы HUD
+// приходилось тянуться во время боя.
+const FLASH_BUTTON_TOUCH: HudButton = { x: 1210, y: 470, radius: 44, hitRadius: 56 };
 const DASH_BUTTON_DESKTOP: HudButton = { x: 176, y: 196, radius: 34, hitRadius: 42 };
-const DASH_BUTTON_TOUCH: HudButton = { x: 70, y: 196, radius: 40, hitRadius: 48 };
+const DASH_BUTTON_TOUCH: HudButton = { x: 70, y: 470, radius: 44, hitRadius: 56 };
 
 export function getFlashButton(touch: boolean): HudButton {
   return touch ? FLASH_BUTTON_TOUCH : FLASH_BUTTON_DESKTOP;

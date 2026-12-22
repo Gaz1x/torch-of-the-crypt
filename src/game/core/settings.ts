@@ -4,12 +4,17 @@
 // игра возвращается к значениям по умолчанию и продолжает работать.
 // ============================================================================
 
+/** Насколько сильно прицел на телефоне доводится к ближайшей тени. */
+export type AimAssistLevel = 'off' | 'weak' | 'strong';
+
 export interface GameSettings {
   /** Громкость музыки: 0..1. */
   musicVolume: number;
   /** Громкость звуковых эффектов: 0..1. */
   sfxVolume: number;
   muted: boolean;
+  /** Помощь прицела на телефоне; на компьютере не используется. */
+  aimAssist: AimAssistLevel;
 }
 
 export const SETTINGS_STORAGE_KEY = 'torch-of-the-crypt:settings:v1';
@@ -20,6 +25,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   musicVolume: 0.5,
   sfxVolume: 0.5,
   muted: false,
+  // Слабая помощь включена по умолчанию: на телефоне она не мешает
+  // прицеливаться вручную, но прощает небольшой промах.
+  aimAssist: 'weak',
 };
 
 function clamp01(value: unknown, fallback: number): number {
@@ -35,6 +43,10 @@ function sanitizeSettings(raw: unknown): GameSettings {
     musicVolume: clamp01(data.musicVolume, DEFAULT_SETTINGS.musicVolume),
     sfxVolume: clamp01(data.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
     muted: typeof data.muted === 'boolean' ? data.muted : DEFAULT_SETTINGS.muted,
+    aimAssist:
+      data.aimAssist === 'off' || data.aimAssist === 'weak' || data.aimAssist === 'strong'
+        ? data.aimAssist
+        : DEFAULT_SETTINGS.aimAssist,
   };
 }
 

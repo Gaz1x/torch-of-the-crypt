@@ -11,12 +11,16 @@ import { UI_COLORS, UI_DEPTH } from './uiKit';
 export const TOUCH_CONFIG = {
   /** Верхняя полоса HUD: касания здесь не должны стрелять. */
   HUD_SAFE_HEIGHT: 150,
-  JOYSTICK_RADIUS: 80,
-  KNOB_RADIUS: 32,
+  JOYSTICK_RADIUS: 96,
+  KNOB_RADIUS: 36,
   /** Ход стика, при котором движение ещё не начинается. */
-  DEADZONE: 0.16,
+  DEADZONE: 0.2,
   /** Доля радиуса стика прицела, ниже которой огонь не идёт. */
-  AIM_DEADZONE: 0.25,
+  AIM_DEADZONE: 0.27,
+  /** Кривая отклика движения: у центра мягче, у края — полная скорость. */
+  MOVE_CURVE: 1.3,
+  /** Длина пунктирной линии прицела на телефоне, пиксели. */
+  AIM_GUIDE_LENGTH: 120,
 } as const;
 
 export interface TouchControls {

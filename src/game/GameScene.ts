@@ -38,6 +38,7 @@ import {
 } from './core/guardClasses';
 import {
   DEFAULT_UPGRADES,
+  getDashCooldown,
   getUpgradeBonuses,
   UPGRADE_SPECIAL_VALUES,
   type UpgradeBonuses,
@@ -133,6 +134,23 @@ interface BrazierNode {
   progressGraphics: Phaser.GameObjects.Graphics;
 }
 
+interface SealNode {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  container: Phaser.GameObjects.Container;
+  hpBar: Phaser.GameObjects.Rectangle;
+}
+
+interface EmberNode {
+  x: number;
+  y: number;
+  life: number;
+  container: Phaser.GameObjects.Container;
+}
+
 interface RitualState {
   kind: RitualKind;
   floorIndex: number;
@@ -140,6 +158,9 @@ interface RitualState {
   spawnTimer: number;
   braziers: BrazierNode[];
   litCount: number;
+  seals: SealNode[];
+  embers: EmberNode[];
+  collectedEmbers: number;
   target: EnemyEntity | null;
   targetMarker: Phaser.GameObjects.Arc | null;
   escortTimer: number;
@@ -199,6 +220,8 @@ export class GameScene extends Phaser.Scene {
   /** Направление текущего рывка (единичный вектор). */
   private dashDirX = 0;
   private dashDirY = 0;
+  /** Враги, уже задетые «Тараном» за текущий рывок. */
+  private dashHitEnemies = new Set<EnemyEntity>();
   /** Последнее ненулевое направление движения: рывок после отпускания стика. */
   private lastMoveX = 0;
   private lastMoveY = 0;
@@ -566,6 +589,11 @@ export class GameScene extends Phaser.Scene {
     this.cooldownMultiplier = bonuses.cooldownMultiplier * guardClass.cooldownMultiplier;
     this.manaRegenMultiplier =
       bonuses.manaRegenMultiplier * guardClass.manaRegenMultiplier;
+  }
+
+  /** Полная перезарядка рывка с учётом улучшения «Порыв». */
+  private getDashCooldownMax(): number {
+    return getDashCooldown(this.upgradeBonuses);
   }
 
   /** Дары не могут поднять максимум выше «Стеклянного стража». */
@@ -1145,8 +1173,15 @@ export class GameScene extends Phaser.Scene {
     this.dashDirX = Math.cos(angle);
     this.dashDirY = Math.sin(angle);
     this.dashTimer = GAME_CONFIG.DASH.DURATION;
-    this.dashCooldown = GAME_CONFIG.DASH.COOLDOWN;
-    this.invulnTimer = Math.max(this.invulnTimer, GAME_CONFIG.DASH.INVULN_DURATION);
+    this.dashCooldown = this.getDashCooldownMax();
+    this.dashHitEnemies.clear();
+    // «Фантом»: рывок снимает замедление и дольше держит неуязвимость.
+    let dashInvuln = GAME_CONFIG.DASH.INVULN_DURATION;
+    if (this.upgradeBonuses.phantom) {
+      this.playerSlowTimer = 0;
+      dashInvuln += UPGRADE_SPECIAL_VALUES.PHANTOM_INVULN_BONUS;
+    }
+    this.invulnTimer = Math.max(this.invulnTimer, dashInvuln);
 
     playSynth(this, 'dash');
     createDashEffect(this, this.playerX, this.playerY, angle);
@@ -1197,7 +1232,8 @@ export class GameScene extends Phaser.Scene {
         PHASES[this.currentPhase].playerSpeedFactor *
         boonSpeed *
         hazardSlow *
-        classSpeed;
+        classSpeed *
+        this.upgradeBonuses.moveSpeedMultiplier;
 
       this.playerX = Phaser.Math.Clamp(this.playerX + vx * speed * dt, PADDING, WIDTH - PADDING);
       this.playerY = Phaser.Math.Clamp(this.playerY + vy * speed * dt, PADDING, HEIGHT - PADDING);
@@ -1519,6 +1555,25 @@ export class GameScene extends Phaser.Scene {
         });
       }
 
+      // «Разломы»: снаряд гаснет о печать и снимает с неё прочность.
+      let hitSeal = false;
+      if (this.ritual?.kind === 'SEALS') {
+        for (const seal of this.ritual.seals) {
+          if (seal.destroyed || seal.hp <= 0) continue;
+          const hitDist = RITUAL_VALUES.SEAL_RADIUS + GAME_CONFIG.COMBAT.PROJECTILE_RADIUS;
+          if (Phaser.Math.Distance.Between(seal.x, seal.y, p.x, p.y) > hitDist) continue;
+          seal.hp = Math.max(0, seal.hp - p.damage);
+          const maxWidth = (seal.hpBar.getData('maxWidth') as number | undefined) ?? 54;
+          seal.hpBar.width = (seal.hp / seal.maxHp) * maxWidth;
+          createHitSpark(this, p.x, p.y);
+          p.container.destroy();
+          this.projectiles.splice(i, 1);
+          hitSeal = true;
+          break;
+        }
+      }
+      if (hitSeal) continue;
+
       if (p.life <= 0 || p.x < 18 || p.x > WIDTH - 18 || p.y < 18 || p.y > HEIGHT - 18) {
         p.container.destroy();
         this.projectiles.splice(i, 1);
@@ -1772,6 +1827,9 @@ export class GameScene extends Phaser.Scene {
       spawnTimer: 0.8,
       braziers: [],
       litCount: 0,
+      seals: [],
+      embers: [],
+      collectedEmbers: 0,
       target: null,
       targetMarker: null,
       escortTimer: RITUAL_VALUES.HUNT_ESCORT_RESPAWN_INTERVAL,
@@ -1790,6 +1848,17 @@ export class GameScene extends Phaser.Scene {
 
     if (kind === 'BRAZIERS') {
       this.createBraziers(ritual);
+      return;
+    }
+
+    if (kind === 'SEALS') {
+      this.createSeals(ritual);
+      return;
+    }
+
+    if (kind === 'EMBERS') {
+      // «Угли»: тени лезут постоянно, а цель — собрать угли с убитых.
+      ritual.spawnTimer = 0.6;
       return;
     }
 
@@ -1854,6 +1923,86 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private createSeals(ritual: RitualState): void {
+    const positions = RITUAL_VALUES.SEAL_POSITIONS;
+    const maxHp = Math.max(
+      1,
+      Math.ceil(RITUAL_VALUES.SEAL_HP * this.depthEffects.hpMultiplier)
+    );
+    for (let i = 0; i < RITUAL_VALUES.SEAL_COUNT; i++) {
+      const position = positions[i % positions.length];
+      const container = this.add.container(position.x, position.y).setDepth(21);
+      const aura = this.add
+        .circle(0, 0, RITUAL_VALUES.SEAL_RADIUS + 12, 0x7c3aed, 0.16)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      const ring = this.add
+        .circle(0, 0, RITUAL_VALUES.SEAL_RADIUS, 0x000000, 0)
+        .setStrokeStyle(3, 0xc084fc, 0.9);
+      const core = this.add
+        .circle(0, 0, 13, 0x2e1065, 1)
+        .setStrokeStyle(2, 0xe9d5ff, 0.95);
+      const inner = this.add.circle(0, 0, 5, 0xe9d5ff, 0.7);
+      const barWidth = 54;
+      const hpBarBack = this.add
+        .rectangle(0, RITUAL_VALUES.SEAL_RADIUS + 14, barWidth + 4, 8, 0x1e293b, 0.95)
+        .setOrigin(0.5)
+        .setStrokeStyle(1, 0x94a3b8, 0.7);
+      const hpBar = this.add
+        .rectangle(
+          -barWidth / 2,
+          RITUAL_VALUES.SEAL_RADIUS + 14,
+          barWidth,
+          5,
+          0xc084fc,
+          1
+        )
+        .setOrigin(0, 0.5);
+      hpBar.setData('maxWidth', barWidth);
+      const label = this.add
+        .text(0, -RITUAL_VALUES.SEAL_RADIUS - 14, `РАЗЛОМ ${i + 1}`, {
+          fontFamily: UI_FONT.body,
+          fontSize: '9px',
+          fontStyle: 'bold',
+          color: '#d8b4fe',
+          letterSpacing: 1,
+        })
+        .setOrigin(0.5);
+      container.add([aura, ring, core, inner, hpBarBack, hpBar, label]);
+
+      ritual.seals.push({
+        x: position.x,
+        y: position.y,
+        hp: maxHp,
+        maxHp,
+        destroyed: false,
+        container,
+        hpBar,
+      });
+    }
+  }
+
+  /** Роняет уголь «Углей» в точку гибели врага. */
+  private spawnRitualEmber(x: number, y: number): void {
+    const ritual = this.ritual;
+    if (!ritual || ritual.kind !== 'EMBERS') return;
+
+    const container = this.add.container(x, y).setDepth(20);
+    const glow = this.add
+      .circle(0, 0, 14, 0xf97316, 0.22)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    const diamond = this.add
+      .rectangle(0, 0, 9, 9, 0xfb923c)
+      .setRotation(Math.PI / 4)
+      .setStrokeStyle(1.5, 0xfff7ed, 0.95);
+    container.add([glow, diamond]);
+    ritual.embers.push({
+      x,
+      y,
+      life: RITUAL_VALUES.EMBER_LIFETIME,
+      container,
+    });
+  }
+
   private redrawBrazierProgress(b: BrazierNode): void {
     b.progressGraphics.clear();
     if (b.lit || b.progress <= 0) return;
@@ -1916,6 +2065,73 @@ export class GameScene extends Phaser.Scene {
 
       if (ritual.litCount >= RITUAL_VALUES.BRAZIER_COUNT) {
         this.finishRitual();
+      }
+      return;
+    }
+
+    if (ritual.kind === 'SEALS') {
+      this.updateRitualSpawns(
+        ritual,
+        dt,
+        RITUAL_VALUES.SEAL_SPAWN_INTERVAL_MULTIPLIER,
+        RITUAL_VALUES.SEAL_EXTRA_MAX_ALIVE
+      );
+
+      let allDestroyed = true;
+      for (const seal of ritual.seals) {
+        if (!seal.destroyed && seal.hp <= 0) {
+          seal.destroyed = true;
+          createDeathEffect(this, seal.x, seal.y, 0xc084fc, 1.3);
+          seal.container.destroy(true);
+          playSynth(this, 'kill');
+          showFloatingText(this, seal.x, seal.y - 34, 'Разлом закрыт', '#d8b4fe');
+        }
+        if (!seal.destroyed) allDestroyed = false;
+      }
+
+      if (allDestroyed) {
+        this.finishRitual();
+      }
+      return;
+    }
+
+    if (ritual.kind === 'EMBERS') {
+      this.updateRitualSpawns(ritual, dt, 1, 0);
+
+      for (let i = ritual.embers.length - 1; i >= 0; i--) {
+        const ember = ritual.embers[i];
+        ember.life -= dt;
+        ember.container.setScale(1 + Math.sin(this.time.now * 0.008 + i) * 0.14);
+
+        const dist = Phaser.Math.Distance.Between(
+          ember.x,
+          ember.y,
+          this.playerX,
+          this.playerY
+        );
+        if (dist <= RITUAL_VALUES.EMBER_PICKUP_RADIUS) {
+          ritual.collectedEmbers += 1;
+          playSynth(this, 'pickup');
+          showFloatingText(
+            this,
+            ember.x,
+            ember.y - 18,
+            `Уголь ${ritual.collectedEmbers}/${RITUAL_VALUES.EMBER_COUNT}`,
+            '#fb923c'
+          );
+          ember.container.destroy();
+          ritual.embers.splice(i, 1);
+          if (ritual.collectedEmbers >= RITUAL_VALUES.EMBER_COUNT) {
+            this.finishRitual();
+            return;
+          }
+          continue;
+        }
+
+        if (ember.life <= 0) {
+          ember.container.destroy();
+          ritual.embers.splice(i, 1);
+        }
       }
       return;
     }
@@ -2026,6 +2242,12 @@ export class GameScene extends Phaser.Scene {
     if (!this.ritual) return;
     for (const b of this.ritual.braziers) {
       b.container.destroy(true);
+    }
+    for (const seal of this.ritual.seals) {
+      if (!seal.destroyed) seal.container.destroy(true);
+    }
+    for (const ember of this.ritual.embers) {
+      ember.container.destroy();
     }
     this.ritual.targetMarker?.destroy();
     this.ritual = null;
@@ -2253,8 +2475,22 @@ export class GameScene extends Phaser.Scene {
   // ============================================================================
 
   private updateEnemies(dt: number, time: number): void {
+    const { WIDTH, HEIGHT, PADDING } = GAME_CONFIG.WORLD;
+
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
+      // Отложенная гибель от взрыва «Взрывной искры»: урон нанесён
+      // в обход массива, поэтому убираем врага здесь, в безопасном месте.
+      if (e.hp <= 0) {
+        const wasBoss = e.isBoss;
+        this.killEnemy(e, i, true);
+        if (wasBoss) {
+          this.handleBossDefeated();
+          return;
+        }
+        continue;
+      }
+
       const dist = Phaser.Math.Distance.Between(e.x, e.y, this.playerX, this.playerY);
       const angle = Phaser.Math.Angle.Between(e.x, e.y, this.playerX, this.playerY);
 
@@ -2279,6 +2515,48 @@ export class GameScene extends Phaser.Scene {
             }
             continue;
           }
+        }
+      }
+
+      // «Таран»: рывок задевает каждого врага на пути один раз.
+      if (
+        this.upgradeBonuses.taran &&
+        this.dashTimer > 0 &&
+        !this.dashHitEnemies.has(e) &&
+        dist <= GAME_CONFIG.PLAYER.RADIUS + e.config.radius + 8
+      ) {
+        this.dashHitEnemies.add(e);
+        e.hp -= UPGRADE_SPECIAL_VALUES.TARAN_DAMAGE;
+        this.updateEnemyHpBar(e);
+        createHitSpark(this, e.x, e.y);
+
+        if (e.hp <= 0) {
+          const wasBoss = e.isBoss;
+          this.killEnemy(e, i, true);
+          if (wasBoss) {
+            this.handleBossDefeated();
+            return;
+          }
+          continue;
+        }
+
+        if (!e.isBoss) {
+          const pushX = e.x - this.playerX;
+          const pushY = e.y - this.playerY;
+          const len = Math.hypot(pushX, pushY);
+          const nx = len > 0.001 ? pushX / len : this.dashDirX;
+          const ny = len > 0.001 ? pushY / len : this.dashDirY;
+          e.x = Phaser.Math.Clamp(
+            e.x + nx * UPGRADE_SPECIAL_VALUES.TARAN_KNOCKBACK,
+            PADDING,
+            WIDTH - PADDING
+          );
+          e.y = Phaser.Math.Clamp(
+            e.y + ny * UPGRADE_SPECIAL_VALUES.TARAN_KNOCKBACK,
+            PADDING,
+            HEIGHT - PADDING
+          );
+          e.container.setPosition(e.x, e.y);
         }
       }
 
@@ -2340,6 +2618,11 @@ export class GameScene extends Phaser.Scene {
           e.hp -= p.damage;
           this.shotsHit++;
           this.updateEnemyHpBar(e);
+
+          // «Взрывная искра»: прямое попадание задевает соседей рядом.
+          if (this.upgradeBonuses.emberSplash) {
+            this.applyEmberSplash(e);
+          }
 
           if (e.hp <= 0) {
             killed = true;
@@ -2461,6 +2744,40 @@ export class GameScene extends Phaser.Scene {
       this.clampEnemyPosition(e);
       e.container.setPosition(e.x, e.y);
     }
+  }
+
+  /**
+   * «Взрывная искра»: урон соседям вокруг цели. Убитые помечаются через hp <= 0
+   * и убираются в начале следующей итерации updateEnemies — так не ломается
+   * обход массива врагов.
+   */
+  private applyEmberSplash(primary: EnemyEntity): void {
+    const radius = UPGRADE_SPECIAL_VALUES.EMBER_SPLASH_RADIUS;
+    let hitAny = false;
+
+    for (const other of this.enemies) {
+      if (other === primary || other.hp <= 0) continue;
+      const dist = Phaser.Math.Distance.Between(primary.x, primary.y, other.x, other.y);
+      if (dist > radius + other.config.radius) continue;
+
+      other.hp -= UPGRADE_SPECIAL_VALUES.EMBER_SPLASH_DAMAGE;
+      this.updateEnemyHpBar(other);
+      createHitSpark(this, other.x, other.y);
+      hitAny = true;
+    }
+
+    if (!hitAny) return;
+    const ring = this.add
+      .circle(primary.x, primary.y, radius, 0xf97316, 0.12)
+      .setDepth(22)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({
+      targets: ring,
+      scale: 1.2,
+      alpha: 0,
+      duration: 180,
+      onComplete: () => ring.destroy(),
+    });
   }
 
   /** Ширина полоски здоровья: у босса её заменяет общая полоса в HUD. */
@@ -3050,6 +3367,9 @@ export class GameScene extends Phaser.Scene {
 
     if (rewards) {
       this.spawnManaOrb(e.x, e.y, e.config.manaDrop);
+      if (this.ritual?.kind === 'EMBERS') {
+        this.spawnRitualEmber(e.x, e.y);
+      }
       this.score += e.config.scoreValue;
       this.killsCount++;
       this.runKills[e.type] = (this.runKills[e.type] ?? 0) + 1;
@@ -3193,6 +3513,20 @@ export class GameScene extends Phaser.Scene {
             : 'ЦЕЛЬ ПОВЕРЖЕНА',
           ratio: target ? target.hp / target.maxHp : 0,
         };
+      } else if (kind === 'SEALS') {
+        const total = this.ritual.seals.length;
+        const destroyed = this.ritual.seals.filter((s) => s.destroyed).length;
+        ritualInfo = {
+          name: RITUALS[kind].name,
+          progress: `РАЗЛОМЫ ${destroyed} / ${total}`,
+          ratio: total > 0 ? destroyed / total : 1,
+        };
+      } else if (kind === 'EMBERS') {
+        ritualInfo = {
+          name: RITUALS[kind].name,
+          progress: `УГЛИ ${this.ritual.collectedEmbers} / ${RITUAL_VALUES.EMBER_COUNT}`,
+          ratio: this.ritual.collectedEmbers / RITUAL_VALUES.EMBER_COUNT,
+        };
       } else {
         ritualInfo = {
           name: RITUALS[kind].name,
@@ -3222,6 +3556,7 @@ export class GameScene extends Phaser.Scene {
       phaseNext: phase.next,
       flashCharge: this.flashCharge,
       dashCooldown: this.dashCooldown,
+      dashCooldownMax: this.getDashCooldownMax(),
       ritual: ritualInfo,
       boss: bossEntity
         ? {
@@ -3290,6 +3625,7 @@ export class GameScene extends Phaser.Scene {
     this.dashCooldown = 0;
     this.dashDirX = 0;
     this.dashDirY = 0;
+    this.dashHitEnemies.clear();
     this.lastMoveX = 0;
     this.lastMoveY = 0;
     this.aimGuide.setVisible(false);

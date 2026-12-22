@@ -490,7 +490,7 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
     'Эхо = (очки / 2 + 20 за босса) × множители\n' +
       'Победа — полностью, смерть — половина\n' +
       'Множители: локация, глубина, мастерство, «Спуск дня»\n' +
-      '5 улучшений · 24 достижения · 27 записей · ранги A–SSS+'
+      '7 улучшений · 24 достижения · 27 записей · ранги A–SSS+'
   );
 
   const closeButton = createButton(scene, 0, 268, 220, 46, 'ЗАКРЫТЬ', {
@@ -812,44 +812,54 @@ function createUpgradesModal(
     color: '#94a3b8',
   }).setOrigin(1, 0.5);
 
-  const iconByKey: Record<UpgradeKey, 'banner' | 'crystal' | 'flame' | 'bolt' | 'star'> = {
+  const iconByKey: Record<
+    UpgradeKey,
+    'banner' | 'crystal' | 'flame' | 'bolt' | 'star' | 'dash' | 'move'
+  > = {
     MANA_REGEN: 'flame',
     MANA_RESERVE: 'crystal',
     BRIGHT_TORCH: 'flame',
     SWIFT_HAND: 'bolt',
     EMBER: 'star',
+    DASH: 'dash',
+    FLEET: 'move',
   };
 
+  // Семь улучшений не помещаются в один столбец: две колонки по четыре
+  // ряда. Карточки компактнее, но сохраняют описание, эффект и особое свойство.
+  const CARD_W = 453;
+  const CARD_H = 108;
   const cards: UpgradeCardRef[] = UPGRADE_ORDER.map((key, index) => {
     const definition = UPGRADES[key];
-    // Пять карточек по 86 px с шагом 94: последняя заканчивается на 594,
-    // ниже остаётся место для кнопки «Закрыть».
-    const y = 132 + index * 94;
+    const column = index % 2;
+    const row = Math.floor(index / 2);
+    const cardX = column === 0 ? 180 : 647;
+    const y = 134 + row * 114;
     const iconKind = iconByKey[key];
 
     const cardContainer = scene.add.container(0, y);
-    const cardPanel = createPanel(scene, 220, 0, 840, 86, 0x4b5d77);
-    const icon = createIcon(scene, 264, 43, iconKind, 26, UI_COLORS.emberBright);
+    const cardPanel = createPanel(scene, cardX, 0, CARD_W, CARD_H, 0x4b5d77);
+    const icon = createIcon(scene, cardX + 30, 34, iconKind, 24, UI_COLORS.emberBright);
 
-    const name = scene.add.text(296, 6, definition.name, {
+    const textX = cardX + 56;
+    const name = scene.add.text(textX, 5, definition.name, {
       fontFamily: UI_FONT.display,
-      fontSize: '16px',
+      fontSize: '14px',
       fontStyle: 'bold',
       color: '#f0c674',
       letterSpacing: 1,
     });
 
-    const description = scene.add.text(296, 25, definition.description, {
+    const description = scene.add.text(textX, 23, definition.description, {
       fontFamily: UI_FONT.body,
-      fontSize: '11px',
+      fontSize: '10px',
       color: '#c3cedd',
-      lineSpacing: 2,
-      wordWrap: { width: 620 },
+      wordWrap: { width: 383 },
     });
 
-    const effect = scene.add.text(296, 43, definition.effect, {
+    const effect = scene.add.text(textX, 39, definition.effect, {
       fontFamily: UI_FONT.body,
-      fontSize: '11px',
+      fontSize: '10px',
       fontStyle: 'bold',
       color: '#7dd3fc',
     });
@@ -858,34 +868,42 @@ function createUpgradesModal(
     const specialText =
       definition.specialName && definition.specialEffect
         ? scene.add.text(
-            296,
-            61,
+            textX,
+            55,
             `${definition.specialName} · ${definition.specialEffect}`,
             {
               fontFamily: UI_FONT.body,
               fontSize: '10px',
               fontStyle: 'bold',
               color: '#64748b',
-              wordWrap: { width: 620 },
+              wordWrap: { width: 250 },
             }
           )
         : null;
 
-    const levelText = scene.add.text(1040, 8, '', {
+    const levelText = scene.add.text(cardX + CARD_W - 12, 7, '', {
       fontFamily: UI_FONT.body,
-      fontSize: '10px',
+      fontSize: '9px',
       fontStyle: 'bold',
       color: '#94a3b8',
       letterSpacing: 1,
     }).setOrigin(1, 0);
 
-    const buyButton = createButton(scene, 960, 50, 170, 34, '', {
-      variant: 'primary',
-      accent: UI_COLORS.ember,
-      accentHex: '#1a1205',
-      onClick: () => handleBuy(key),
-      fontSize: 11,
-    });
+    const buyButton = createButton(
+      scene,
+      cardX + CARD_W - 8 - 66,
+      84,
+      132,
+      26,
+      '',
+      {
+        variant: 'primary',
+        accent: UI_COLORS.ember,
+        accentHex: '#1a1205',
+        onClick: () => handleBuy(key),
+        fontSize: 10,
+      }
+    );
 
     cardContainer.add([
       cardPanel,

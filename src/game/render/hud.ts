@@ -56,6 +56,8 @@ export interface HudStats {
   flashCharge: number;
   /** Остаток перезарядки рывка в секундах: 0 — рывок готов. */
   dashCooldown: number;
+  /** Полная перезарядка рывка с учётом улучшений: для кольца готовности. */
+  dashCooldownMax: number;
   /** Цель ритуала последней волны этажа: null — обычная волна. */
   ritual: { name: string; progress: string; ratio: number | null } | null;
   boss: BossHudStats | null;
@@ -894,7 +896,11 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
   const dashReady = stats.dashCooldown <= 0;
   const dashRatio = dashReady
     ? 1
-    : Phaser.Math.Clamp(1 - stats.dashCooldown / GAME_CONFIG.DASH.COOLDOWN, 0, 1);
+    : Phaser.Math.Clamp(
+        1 - stats.dashCooldown / Math.max(0.01, stats.dashCooldownMax),
+        0,
+        1
+      );
   const dashColor = dashReady ? UI_COLORS.mana : UI_COLORS.manaDeep;
 
   parts.dashArc.clear();

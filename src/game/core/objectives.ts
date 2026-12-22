@@ -1,12 +1,12 @@
 // ============================================================================
 // РИТУАЛЫ ЭТАЖЕЙ
 // Последние волны этажей (индексы 2, 5, 8) — не «убей всех», а особые цели.
-// Тип чередуется по (индекс локации + индекс этажа) % 3.
+// Тип чередуется по (индекс локации + индекс этажа) % RITUAL_ORDER.length.
 // ============================================================================
 
 import type { EnemyTypeKey } from './gameConfig';
 
-export type RitualKind = 'BRAZIERS' | 'HUNT' | 'SURVIVAL';
+export type RitualKind = 'BRAZIERS' | 'SEALS' | 'HUNT' | 'EMBERS' | 'SURVIVAL';
 
 export interface RitualDefinition {
   kind: RitualKind;
@@ -14,7 +14,7 @@ export interface RitualDefinition {
   description: string;
 }
 
-export const RITUAL_ORDER: RitualKind[] = ['BRAZIERS', 'HUNT', 'SURVIVAL'];
+export const RITUAL_ORDER: RitualKind[] = ['BRAZIERS', 'SEALS', 'HUNT', 'EMBERS', 'SURVIVAL'];
 
 export const RITUALS: Record<RitualKind, RitualDefinition> = {
   BRAZIERS: {
@@ -22,10 +22,20 @@ export const RITUALS: Record<RitualKind, RitualDefinition> = {
     name: 'ЖАРОВНИ',
     description: 'Зажгите три жаровни, стоя в круге, — тени будут лезть без остановки.',
   },
+  SEALS: {
+    kind: 'SEALS',
+    name: 'РАЗЛОМЫ',
+    description: 'Расстреляйте разломы: пока они целы, тени лезут из них без остановки.',
+  },
   HUNT: {
     kind: 'HUNT',
     name: 'ОХОТА',
     description: 'Убейте отмеченную элиту; её свита возвращается, пока цель жива.',
+  },
+  EMBERS: {
+    kind: 'EMBERS',
+    name: 'УГЛИ',
+    description: 'Собирайте угли, выпадающие из теней, — они разожгут пламя.',
   },
   SURVIVAL: {
     kind: 'SURVIVAL',
@@ -60,10 +70,26 @@ export const RITUAL_VALUES = {
     { x: 640, y: 540 },
   ],
 
+  // --- Разломы ---
+  SEAL_COUNT: 2,
+  SEAL_HP: 5,
+  SEAL_RADIUS: 26,
+  SEAL_SPAWN_INTERVAL_MULTIPLIER: 1,
+  SEAL_EXTRA_MAX_ALIVE: 0,
+  SEAL_POSITIONS: [
+    { x: 360, y: 260 },
+    { x: 920, y: 460 },
+  ],
+
   // --- Охота ---
   HUNT_INITIAL_ESCORTS: 2,
   HUNT_ESCORT_COUNT: 2,
   HUNT_ESCORT_RESPAWN_INTERVAL: 2.2,
+
+  // --- Угли ---
+  EMBER_COUNT: 6,
+  EMBER_PICKUP_RADIUS: 36,
+  EMBER_LIFETIME: 18,
 
   // --- Натиск ---
   SURVIVAL_DURATION: 22,

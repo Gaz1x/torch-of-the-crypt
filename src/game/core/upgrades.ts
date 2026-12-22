@@ -4,12 +4,16 @@
 // цены и расчёт бонусов — покупку и сохранение делает core/profile.ts.
 // ============================================================================
 
+import { GAME_CONFIG } from './gameConfig';
+
 export type UpgradeKey =
   | 'MANA_REGEN'
   | 'MANA_RESERVE'
   | 'BRIGHT_TORCH'
   | 'SWIFT_HAND'
-  | 'EMBER';
+  | 'EMBER'
+  | 'DASH'
+  | 'FLEET';
 
 export interface UpgradeDefinition {
   key: UpgradeKey;
@@ -34,6 +38,12 @@ export const UPGRADE_VALUES = {
   COOLDOWN_PER_LEVEL: 0.04,
   /** Прибавка к урону снаряда за уровень «Раскалённого уголька». */
   EMBER_DAMAGE_PER_LEVEL: 1,
+  /** Сколько секунд перезарядки рывка снимает уровень «Порыва». */
+  DASH_COOLDOWN_PER_LEVEL: 0.08,
+  /** Нижний предел перезарядки рывка: быстрее не даёт никакой уровень. */
+  DASH_COOLDOWN_FLOOR: 0.75,
+  /** Прибавка к скорости передвижения за уровень «Лёгких ног». */
+  MOVE_SPEED_PER_LEVEL: 0.03,
 } as const;
 
 /** Числа особых свойств 3 уровня и порог их открытия. */
@@ -52,6 +62,14 @@ export const UPGRADE_SPECIAL_VALUES = {
   /** «Двойная искра»: каждый N-й выстрел и угол второго снаряда. */
   DOUBLE_SPARK_EVERY: 4,
   DOUBLE_SPARK_ANGLE: 0.16,
+  /** «Взрывная искра»: урон и радиус взрыва снаряда по соседям. */
+  EMBER_SPLASH_DAMAGE: 1,
+  EMBER_SPLASH_RADIUS: 64,
+  /** «Таран»: урон рывка и сила отбрасывания обычных врагов. */
+  TARAN_DAMAGE: 2,
+  TARAN_KNOCKBACK: 44,
+  /** «Фантом»: насколько дольше рывок даёт неуязвимость. */
+  PHANTOM_INVULN_BONUS: 0.2,
 } as const;
 
 export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
@@ -102,8 +120,31 @@ export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
     name: 'РАСКАЛЁННЫЙ УГОЛЁК',
     description: 'Уголёк в посохе тлеет жарче: каждая искра бьёт больнее.',
     effect: `+${UPGRADE_VALUES.EMBER_DAMAGE_PER_LEVEL} к урону снаряда`,
+    specialName: 'ВЗРЫВНАЯ ИСКРА',
+    specialEffect: `Попадание искры бьёт соседей в радиусе ${UPGRADE_SPECIAL_VALUES.EMBER_SPLASH_RADIUS} px на ${UPGRADE_SPECIAL_VALUES.EMBER_SPLASH_DAMAGE}`,
     maxLevel: 4,
     prices: [60, 140, 260, 430, 600, 780, 970, 1150, 1330, 1500, 1670, 1840, 2000],
+  },
+  DASH: {
+    key: 'DASH',
+    name: 'ПОРЫВ',
+    description: 'Страж смелее уходит в сторону: рывок возвращается быстрее.',
+    effect: `−${UPGRADE_VALUES.DASH_COOLDOWN_PER_LEVEL} с к перезарядке рывка`,
+    specialName: 'ТАРАН',
+    specialEffect: `Рывок наносит ${UPGRADE_SPECIAL_VALUES.TARAN_DAMAGE} урона и отбрасывает врагов`,
+    maxLevel: 4,
+    prices: [60, 130, 240, 400, 560, 740, 940, 1150, 1350, 1550, 1750, 1950, 2150],
+  },
+  FLEET: {
+    key: 'FLEET',
+    name: 'ЛЁГКИЕ НОГИ',
+    description: 'Поступь стража становится легче, и он быстрее меняет позицию.',
+    effect: `+${Math.round(UPGRADE_VALUES.MOVE_SPEED_PER_LEVEL * 100)}% к скорости передвижения`,
+    specialName: 'ФАНТОМ',
+    specialEffect: `Рывок снимает замедление, а неуязвимость в нём длится на ${UPGRADE_SPECIAL_VALUES.PHANTOM_INVULN_BONUS} с дольше`,
+    maxLevel: 4,
+    // Четыре уровня без роста за локации: +12% скорости — уже заметно.
+    prices: [60, 130, 240, 400],
   },
 };
 
@@ -118,6 +159,8 @@ export const UPGRADE_LOCATION_GROWTH: Record<UpgradeKey, number> = {
   BRIGHT_TORCH: 1,
   SWIFT_HAND: 1,
   EMBER: 1,
+  DASH: 1,
+  FLEET: 0,
 };
 
 /** Порядок карточек в окне улучшений. */
@@ -127,6 +170,8 @@ export const UPGRADE_ORDER: UpgradeKey[] = [
   'BRIGHT_TORCH',
   'SWIFT_HAND',
   'EMBER',
+  'DASH',
+  'FLEET',
 ];
 
 export type UpgradeLevels = Record<UpgradeKey, number>;
@@ -137,6 +182,8 @@ export const DEFAULT_UPGRADES: UpgradeLevels = {
   BRIGHT_TORCH: 0,
   SWIFT_HAND: 0,
   EMBER: 0,
+  DASH: 0,
+  FLEET: 0,
 };
 
 export interface UpgradeBonuses {
@@ -149,11 +196,18 @@ export interface UpgradeBonuses {
   cooldownMultiplier: number;
   /** Прибавка к урону каждого снаряда от «Раскалённого уголька». */
   emberDamage: number;
+  /** На сколько секунд «Порыв» сокращает перезарядку рывка. */
+  dashCooldownReduction: number;
+  /** Множитель скорости передвижения от «Лёгких ног»: 1 — без улучшений. */
+  moveSpeedMultiplier: number;
   /** Особые свойства, открывающиеся на 3 уровне улучшения. */
   etherealStep: boolean;
   etherealShield: boolean;
   searingLight: boolean;
   doubleSpark: boolean;
+  emberSplash: boolean;
+  taran: boolean;
+  phantom: boolean;
 }
 
 export function getUpgradeBonuses(levels: UpgradeLevels): UpgradeBonuses {
@@ -167,11 +221,26 @@ export function getUpgradeBonuses(levels: UpgradeLevels): UpgradeBonuses {
       1 - levels.SWIFT_HAND * UPGRADE_VALUES.COOLDOWN_PER_LEVEL
     ),
     emberDamage: levels.EMBER * UPGRADE_VALUES.EMBER_DAMAGE_PER_LEVEL,
+    dashCooldownReduction:
+      levels.DASH * UPGRADE_VALUES.DASH_COOLDOWN_PER_LEVEL,
+    moveSpeedMultiplier:
+      1 + levels.FLEET * UPGRADE_VALUES.MOVE_SPEED_PER_LEVEL,
     etherealStep: levels.MANA_REGEN >= UPGRADE_SPECIAL_VALUES.LEVEL,
     etherealShield: levels.MANA_RESERVE >= UPGRADE_SPECIAL_VALUES.LEVEL,
     searingLight: levels.BRIGHT_TORCH >= UPGRADE_SPECIAL_VALUES.LEVEL,
     doubleSpark: levels.SWIFT_HAND >= UPGRADE_SPECIAL_VALUES.LEVEL,
+    emberSplash: levels.EMBER >= UPGRADE_SPECIAL_VALUES.LEVEL,
+    taran: levels.DASH >= UPGRADE_SPECIAL_VALUES.LEVEL,
+    phantom: levels.FLEET >= UPGRADE_SPECIAL_VALUES.LEVEL,
   };
+}
+
+/** Максимальная перезарядка рывка с учётом «Порыва» и нижнего предела. */
+export function getDashCooldown(bonuses: UpgradeBonuses): number {
+  return Math.max(
+    UPGRADE_VALUES.DASH_COOLDOWN_FLOOR,
+    GAME_CONFIG.DASH.COOLDOWN - bonuses.dashCooldownReduction
+  );
 }
 
 /**

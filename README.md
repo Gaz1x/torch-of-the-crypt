@@ -364,7 +364,7 @@ Pages:
 - [`HOMEWORKS_REPORTS.md`](./HOMEWORKS_REPORTS.md) — сводка по пяти домашним заданиям: коммиты, проверка, ограничения и три ответа по второй практике.
 - [`PLAYTEST_NOTES.md`](./PLAYTEST_NOTES.md) — тест в Zoom на сборке до графического паса, проблемы, графические и UX-правки до десяти локаций, повторный тест и два молчаливых теста.
 - [`PERFORMANCE_NOTES.md`](./PERFORMANCE_NOTES.md) — короткие заметки: длинная сессия, браузеры, телефон, известные технические проблемы и что исправлено.
-- [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md) — вопросы, 19 целей, параметры, порядок событий, воронка по локациям, проверка и отчёт с заглушками.
+- [`ANALYTICS_PLAN.md`](./ANALYTICS_PLAN.md) — вопросы, 19 целей, параметры, порядок событий, воронка по локациям со скриншотом и гипотезами, проверка и отчёт.
 - Отчёты по этапам: [`STAGE_1_REPORT.md`](./STAGE_1_REPORT.md), [`STAGE_2_REPORT.md`](./STAGE_2_REPORT.md), [`STAGE_3_REPORT.md`](./STAGE_3_REPORT.md), [`STAGE_4_REPORT.md`](./STAGE_4_REPORT.md), [`STAGE_5_REPORT.md`](./STAGE_5_REPORT.md).
 - Тематические отчёты: [`MOBILE_UI_REPORT.md`](./MOBILE_UI_REPORT.md), [`AUDIO_REPORT.md`](./AUDIO_REPORT.md), [`ANALYTICS_REPORT.md`](./ANALYTICS_REPORT.md), [`WORLD_REPORT.md`](./WORLD_REPORT.md), [`PROGRESSION_REPORT.md`](./PROGRESSION_REPORT.md).
 

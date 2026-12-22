@@ -375,6 +375,8 @@ export class GameScene extends Phaser.Scene {
   private touchMoveOrigin = new Phaser.Math.Vector2();
   private touchAimOrigin = new Phaser.Math.Vector2();
   private touchMove = new Phaser.Math.Vector2();
+  /** Сглаженный вектор стика движения: гасит дрожь пальца у центра. */
+  private touchMoveSmoothed = new Phaser.Math.Vector2();
   private touchAimAngle: number | null = null;
 
   // Элементы HUD и UI
@@ -1008,6 +1010,7 @@ export class GameScene extends Phaser.Scene {
       this.touchMovePointerId = pointer.id;
       this.touchMoveOrigin.set(pointer.worldX, pointer.worldY);
       this.touchMove.set(0, 0);
+      this.touchMoveSmoothed.set(0, 0);
       this.touchControls?.showMove(pointer.worldX, pointer.worldY);
       return;
     }
@@ -1098,6 +1101,7 @@ export class GameScene extends Phaser.Scene {
     if (pointer.id === this.touchMovePointerId) {
       this.touchMovePointerId = null;
       this.touchMove.set(0, 0);
+      this.touchMoveSmoothed.set(0, 0);
       this.touchControls?.hideMove();
     }
 
@@ -1113,6 +1117,7 @@ export class GameScene extends Phaser.Scene {
     this.touchMovePointerId = null;
     this.touchAimPointerId = null;
     this.touchMove.set(0, 0);
+    this.touchMoveSmoothed.set(0, 0);
     this.touchAimAngle = null;
     this.touchControls?.hideMove();
     this.touchControls?.hideAim();
@@ -1122,18 +1127,25 @@ export class GameScene extends Phaser.Scene {
   /** Текущий ввод движения: левый стик на телефоне или WASD/стрелки. */
   private getMoveInput(): { x: number; y: number } {
     if (this.touchMovePointerId !== null) {
-      // Аналоговый стик: у центра скорость растёт мягче, у края выходит на
-      // полную. Так проще точно подходить к теням и не терять рывок с места.
-      const magnitude = Math.hypot(this.touchMove.x, this.touchMove.y);
+      // Аналоговый стик: сразу за мёртвой зоной рыцарь идёт уверенным шагом,
+      // у края — на полной скорости. Линейный рост без провала у центра
+      // убирает «стояние на месте» при небольшом сдвиге пальца.
+      const magnitude = Math.hypot(
+        this.touchMoveSmoothed.x,
+        this.touchMoveSmoothed.y
+      );
       if (magnitude < TOUCH_CONFIG.DEADZONE) return { x: 0, y: 0 };
 
       const normalized = Math.min(1, magnitude);
-      const curved = Math.pow(
-        (normalized - TOUCH_CONFIG.DEADZONE) / (1 - TOUCH_CONFIG.DEADZONE),
-        TOUCH_CONFIG.MOVE_CURVE
-      );
-      const scale = curved / magnitude;
-      return { x: this.touchMove.x * scale, y: this.touchMove.y * scale };
+      const t =
+        (normalized - TOUCH_CONFIG.DEADZONE) / (1 - TOUCH_CONFIG.DEADZONE);
+      const speed =
+        TOUCH_CONFIG.MIN_SPEED + (1 - TOUCH_CONFIG.MIN_SPEED) * t;
+      const scale = speed / magnitude;
+      return {
+        x: this.touchMoveSmoothed.x * scale,
+        y: this.touchMoveSmoothed.y * scale,
+      };
     }
 
     let x = 0;
@@ -1188,6 +1200,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handlePlayerMovement(dt: number): void {
+    // Сглаживаем сырой вектор стика: мелкая дрожь пальца больше не дёргает
+    // рыцаря, а отпускание пальца обнуляет вектор мгновенно (см. endTouchPointer).
+    if (this.touchMovePointerId !== null) {
+      const blend = 1 - Math.exp(-dt / TOUCH_CONFIG.MOVE_SMOOTH_TIME);
+      this.touchMoveSmoothed.x += (this.touchMove.x - this.touchMoveSmoothed.x) * blend;
+      this.touchMoveSmoothed.y += (this.touchMove.y - this.touchMoveSmoothed.y) * blend;
+    } else {
+      this.touchMoveSmoothed.set(0, 0);
+    }
+
     const input = this.getMoveInput();
     let vx = input.x;
     let vy = input.y;

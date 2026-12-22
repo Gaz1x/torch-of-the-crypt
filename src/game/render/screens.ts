@@ -796,7 +796,9 @@ function createUpgradesModal(
 
   const divider = createDivider(scene, 640, 128, 520, UI_COLORS.ember);
 
-  const echoText = scene.add.text(1108, 94, '', {
+  // Кошелёк и сообщение о покупке сдвинуты левее крестика (он занимает
+  // правый верхний угол), чтобы текст с ним не пересекался.
+  const echoText = scene.add.text(1060, 94, '', {
     fontFamily: UI_FONT.body,
     fontSize: '14px',
     fontStyle: 'bold',
@@ -805,7 +807,7 @@ function createUpgradesModal(
   }).setOrigin(1, 0.5);
 
   // Сообщение о покупке живёт рядом с кошельком: снизу место заняли карточки.
-  const statusText = scene.add.text(1108, 116, '', {
+  const statusText = scene.add.text(1060, 116, '', {
     fontFamily: UI_FONT.body,
     fontSize: '11px',
     fontStyle: 'bold',
@@ -1098,8 +1100,9 @@ function createTrialsModal(
 
   const divider = createDivider(scene, 640, 128, 520, UI_COLORS.mana);
 
-  // Итоговый множитель живёт в правом верхнем углу, как кошелёк в улучшениях.
-  const multiplierText = scene.add.text(1108, 94, '', {
+  // Итоговый множитель живёт в правом верхнем углу, как кошелёк в улучшениях,
+  // и так же сдвинут левее крестика.
+  const multiplierText = scene.add.text(1060, 94, '', {
     fontFamily: UI_FONT.body,
     fontSize: '14px',
     fontStyle: 'bold',
@@ -1107,7 +1110,7 @@ function createTrialsModal(
     letterSpacing: 1,
   }).setOrigin(1, 0.5);
 
-  const hintText = scene.add.text(1108, 116, 'действуют на следующий спуск', {
+  const hintText = scene.add.text(1060, 116, 'действуют на следующий спуск', {
     fontFamily: UI_FONT.body,
     fontSize: '10px',
     color: '#94a3b8',

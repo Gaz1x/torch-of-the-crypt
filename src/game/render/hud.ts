@@ -54,6 +54,8 @@ export interface HudStats {
   phaseNext: PhaseKey;
   /** Заряд «Вспышки факела»: 0..MAX_CHARGE. */
   flashCharge: number;
+  /** Остаток перезарядки рывка в секундах: 0 — рывок готов. */
+  dashCooldown: number;
   boss: BossHudStats | null;
   /** Время кадра в секундах — для плавного «призрачного» урона босса. */
   dt: number;
@@ -67,10 +69,38 @@ export interface HudOptions {
   onPause?: () => void;
   /** Тап по кольцу вспышки — то же, что Q на клавиатуре. */
   onFlash?: () => void;
+  /** Тап по кольцу рывка — то же, что Shift на клавиатуре. */
+  onDash?: () => void;
+}
+
+/** Круглая кнопка HUD: координаты и радиусы нажатия. */
+export interface HudButton {
+  x: number;
+  y: number;
+  radius: number;
+  hitRadius: number;
+}
+
+// На компьютере обе кнопки стоят рядом под левой панелью, на телефоне —
+// по краям под HUD: рывок слева, вспышка справа.
+const FLASH_BUTTON_DESKTOP: HudButton = { x: 70, y: 196, radius: 40, hitRadius: 48 };
+const FLASH_BUTTON_TOUCH: HudButton = { x: 1210, y: 196, radius: 40, hitRadius: 48 };
+const DASH_BUTTON_DESKTOP: HudButton = { x: 176, y: 196, radius: 34, hitRadius: 42 };
+const DASH_BUTTON_TOUCH: HudButton = { x: 70, y: 196, radius: 40, hitRadius: 48 };
+
+export function getFlashButton(touch: boolean): HudButton {
+  return touch ? FLASH_BUTTON_TOUCH : FLASH_BUTTON_DESKTOP;
+}
+
+export function getDashButton(touch: boolean): HudButton {
+  return touch ? DASH_BUTTON_TOUCH : DASH_BUTTON_DESKTOP;
 }
 
 export interface HudParts {
   container: Phaser.GameObjects.Container;
+  /** Координаты кнопок: по ним же проверяются касания в GameScene. */
+  flashButton: HudButton;
+  dashButton: HudButton;
   /** Номер этажа в медальоне слева. */
   floorText: Phaser.GameObjects.Text;
   hpSegments: Phaser.GameObjects.Rectangle[];
@@ -94,6 +124,9 @@ export interface HudParts {
   flashArc: Phaser.GameObjects.Graphics;
   flashGlow: Phaser.GameObjects.Arc;
   flashIcon: Phaser.GameObjects.Container;
+  dashArc: Phaser.GameObjects.Graphics;
+  dashGlow: Phaser.GameObjects.Arc;
+  dashIcon: Phaser.GameObjects.Container;
   bossBarContainer: Phaser.GameObjects.Container;
   bossBarFill: Phaser.GameObjects.Rectangle;
   bossBarGhost: Phaser.GameObjects.Rectangle;
@@ -108,8 +141,6 @@ export interface HudParts {
 const LEFT_PANEL = { x: 16, y: 14, width: 372, height: 132 };
 const RIGHT_PANEL = { x: 892, y: 14, width: 372, height: 132 };
 const PHASE_PANEL = { x: 520, y: 14, width: 240, height: 84 };
-/** Кнопка «Вспышки факела» под левой панелью здоровья и маны. */
-export const FLASH_BUTTON = { x: 70, y: 196, radius: 40, hitRadius: 48 };
 
 const HP_BAR = {
   x: 96,
@@ -421,27 +452,30 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
   ]);
 
   // -------------------------------------------------------- ВСПЫШКА ФАКЕЛА
-  // Крупная кнопка под левой панелью: заполняется убийствами, по готовности
-  // загорается; Q на клавиатуре или нажатие на иконку активируют её.
+  // Кнопка под HUD: на ПК слева, на телефоне справа. Заполняется убийствами,
+  // по готовности загорается; Q или нажатие на иконку активируют её.
+  const flashButton = getFlashButton(Boolean(options.touch));
+  const dashButton = getDashButton(Boolean(options.touch));
+
   const flashGlow = scene.add
     .circle(
-      FLASH_BUTTON.x,
-      FLASH_BUTTON.y,
-      FLASH_BUTTON.radius + 6,
+      flashButton.x,
+      flashButton.y,
+      flashButton.radius + 6,
       UI_COLORS.brass,
       0.08
     );
   const flashBg = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 37, 0x0b1220, 1)
+    .circle(flashButton.x, flashButton.y, flashButton.radius - 3, 0x0b1220, 1)
     .setStrokeStyle(2.5, UI_COLORS.brass, 1);
   const flashTrack = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, 37)
+    .circle(flashButton.x, flashButton.y, flashButton.radius - 3)
     .setStrokeStyle(5, 0x1e293b, 0.95);
   const flashArc = scene.add.graphics();
   const flashIcon = createIcon(
     scene,
-    FLASH_BUTTON.x,
-    FLASH_BUTTON.y - 7,
+    flashButton.x,
+    flashButton.y - 7,
     'flash',
     38,
     UI_COLORS.emberBright
@@ -452,24 +486,24 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
   const flashKeyBg = scene.add.graphics();
   flashKeyBg.fillStyle(0x05070c, 0.92);
   flashKeyBg.fillRoundedRect(
-    FLASH_BUTTON.x - flashKeyWidth / 2,
-    FLASH_BUTTON.y + 16,
+    flashButton.x - flashKeyWidth / 2,
+    flashButton.y + 16,
     flashKeyWidth,
     15,
     4
   );
   flashKeyBg.lineStyle(1, UI_COLORS.brass, 0.75);
   flashKeyBg.strokeRoundedRect(
-    FLASH_BUTTON.x - flashKeyWidth / 2,
-    FLASH_BUTTON.y + 16,
+    flashButton.x - flashKeyWidth / 2,
+    flashButton.y + 16,
     flashKeyWidth,
     15,
     4
   );
 
   const flashKeyText = scene.add.text(
-    FLASH_BUTTON.x,
-    FLASH_BUTTON.y + 23.5,
+    flashButton.x,
+    flashButton.y + 23.5,
     options.touch ? 'ТАП' : 'Q',
     {
       fontFamily: UI_FONT.body,
@@ -481,8 +515,8 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
   ).setOrigin(0.5);
 
   const flashCaption = scene.add.text(
-    FLASH_BUTTON.x,
-    FLASH_BUTTON.y + 46,
+    flashButton.x,
+    flashButton.y + 46,
     'ВСПЫШКА',
     {
       fontFamily: UI_FONT.body,
@@ -494,7 +528,7 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
   ).setOrigin(0.5);
 
   const flashHit = scene.add
-    .circle(FLASH_BUTTON.x, FLASH_BUTTON.y, FLASH_BUTTON.hitRadius, 0x000000, 0)
+    .circle(flashButton.x, flashButton.y, flashButton.hitRadius, 0x000000, 0)
     .setInteractive({ useHandCursor: true });
   // На телефоне срабатываем уже при касании: палец успевает сместиться.
   flashHit.on('pointerdown', () => options.onFlash?.());
@@ -509,6 +543,90 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     flashKeyText,
     flashCaption,
     flashHit,
+  ]);
+
+  // ----------------------------------------------------------------- РЫВОК
+  // На ПК — компактная иконка рядом со вспышкой с клавишей Shift; на
+  // телефоне — крупная кнопка слева. Кольцо показывает перезарядку.
+  const dashIconSize = options.touch ? 38 : 30;
+  const dashGlow = scene.add
+    .circle(dashButton.x, dashButton.y, dashButton.radius + 6, UI_COLORS.mana, 0.08);
+  const dashBg = scene.add
+    .circle(dashButton.x, dashButton.y, dashButton.radius - 3, 0x0b1220, 1)
+    .setStrokeStyle(2.5, UI_COLORS.manaDeep, 1);
+  const dashTrack = scene.add
+    .circle(dashButton.x, dashButton.y, dashButton.radius - 3)
+    .setStrokeStyle(5, 0x1e293b, 0.95);
+  const dashArc = scene.add.graphics();
+  const dashIcon = createIcon(
+    scene,
+    dashButton.x,
+    dashButton.y - 7,
+    'dash',
+    dashIconSize,
+    UI_COLORS.mana
+  );
+
+  const dashKeyWidth = options.touch ? 42 : 44;
+  const dashKeyBg = scene.add.graphics();
+  dashKeyBg.fillStyle(0x05070c, 0.92);
+  dashKeyBg.fillRoundedRect(
+    dashButton.x - dashKeyWidth / 2,
+    dashButton.y + 16,
+    dashKeyWidth,
+    15,
+    4
+  );
+  dashKeyBg.lineStyle(1, UI_COLORS.manaDeep, 0.85);
+  dashKeyBg.strokeRoundedRect(
+    dashButton.x - dashKeyWidth / 2,
+    dashButton.y + 16,
+    dashKeyWidth,
+    15,
+    4
+  );
+
+  const dashKeyText = scene.add.text(
+    dashButton.x,
+    dashButton.y + 23.5,
+    options.touch ? 'ТАП' : 'SHIFT',
+    {
+      fontFamily: UI_FONT.body,
+      fontSize: font(options.touch ? 7 : 7),
+      fontStyle: 'bold',
+      color: '#e0f2fe',
+      letterSpacing: options.touch ? 1 : 0.5,
+    }
+  ).setOrigin(0.5);
+
+  const dashCaption = scene.add.text(
+    dashButton.x,
+    dashButton.y + 46,
+    'РЫВОК',
+    {
+      fontFamily: UI_FONT.body,
+      fontSize: font(7),
+      fontStyle: 'bold',
+      color: '#7dd3fc',
+      letterSpacing: 1,
+    }
+  ).setOrigin(0.5);
+
+  const dashHit = scene.add
+    .circle(dashButton.x, dashButton.y, dashButton.hitRadius, 0x000000, 0)
+    .setInteractive({ useHandCursor: true });
+  dashHit.on('pointerdown', () => options.onDash?.());
+
+  container.add([
+    dashGlow,
+    dashBg,
+    dashTrack,
+    dashArc,
+    dashIcon,
+    dashKeyBg,
+    dashKeyText,
+    dashCaption,
+    dashHit,
   ]);
 
   // ------------------------------------------------------------ ПОЛОСА БОССА
@@ -574,6 +692,8 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
 
   return {
     container,
+    flashButton,
+    dashButton,
     floorText,
     hpSegments: hpSlots,
     hpFlash,
@@ -596,6 +716,9 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     flashArc,
     flashGlow,
     flashIcon,
+    dashArc,
+    dashGlow,
+    dashIcon,
     bossBarContainer,
     bossBarFill,
     bossBarGhost,
@@ -700,9 +823,9 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
     parts.flashArc.lineStyle(5, flashColor, 0.98);
     parts.flashArc.beginPath();
     parts.flashArc.arc(
-      FLASH_BUTTON.x,
-      FLASH_BUTTON.y,
-      FLASH_BUTTON.radius - 6,
+      parts.flashButton.x,
+      parts.flashButton.y,
+      parts.flashButton.radius - 6,
       Phaser.Math.DegToRad(-90),
       Phaser.Math.DegToRad(-90) + Math.PI * 2 * flashRatio,
       false
@@ -715,6 +838,31 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
     flashReady ? 0.28 : 0.08
   );
   parts.flashIcon.setAlpha(flashReady ? 1 : 0.8);
+
+  // --- Рывок ---
+  const dashReady = stats.dashCooldown <= 0;
+  const dashRatio = dashReady
+    ? 1
+    : Phaser.Math.Clamp(1 - stats.dashCooldown / GAME_CONFIG.DASH.COOLDOWN, 0, 1);
+  const dashColor = dashReady ? UI_COLORS.mana : UI_COLORS.manaDeep;
+
+  parts.dashArc.clear();
+  if (dashRatio > 0) {
+    parts.dashArc.lineStyle(5, dashColor, dashReady ? 0.98 : 0.75);
+    parts.dashArc.beginPath();
+    parts.dashArc.arc(
+      parts.dashButton.x,
+      parts.dashButton.y,
+      parts.dashButton.radius - 6,
+      Phaser.Math.DegToRad(-90),
+      Phaser.Math.DegToRad(-90) + Math.PI * 2 * dashRatio,
+      false
+    );
+    parts.dashArc.strokePath();
+  }
+
+  parts.dashGlow.setFillStyle(dashColor, dashReady ? 0.26 : 0.08);
+  parts.dashIcon.setAlpha(dashReady ? 1 : 0.55);
 
   // --- Босс ---
   if (stats.boss) {

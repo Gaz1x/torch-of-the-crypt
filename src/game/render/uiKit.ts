@@ -44,6 +44,7 @@ export type IconKind =
   | 'torch'
   | 'flame'
   | 'flash'
+  | 'dash'
   | 'crystal'
   | 'star'
   | 'skull'
@@ -243,6 +244,21 @@ export function createIcon(
         toPoints([0, -5, 3, -1, 2, 3, 0, 5, -2, 3, -3, -1]),
         true
       );
+      break;
+
+    case 'dash':
+      // Двойной шеврон и короткие штрихи позади: читается как рывок вперёд.
+      graphics.lineStyle(2.5, color, 0.95);
+      for (const shift of [-4, 3]) {
+        graphics.beginPath();
+        graphics.moveTo(-2 + shift, -8);
+        graphics.lineTo(6 + shift, 0);
+        graphics.lineTo(-2 + shift, 8);
+        graphics.strokePath();
+      }
+      graphics.lineStyle(2, color, 0.55);
+      graphics.lineBetween(-10, -5, -6, -5);
+      graphics.lineBetween(-10, 5, -6, 5);
       break;
 
     case 'crystal':

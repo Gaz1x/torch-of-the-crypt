@@ -15,6 +15,7 @@ export type SynthKey =
   | 'kill'
   | 'pickup'
   | 'flash'
+  | 'dash'
   | 'buy'
   | 'achievement'
   | 'boonOffer'
@@ -176,6 +177,12 @@ const SOUNDS: Record<SynthKey, (context: AudioContext, out: AudioNode) => number
     noise(context, out, { filter: 'highpass', from: 400, to: 2600, dur: 0.5, gain: 0.16, q: 0.7 });
     tone(context, out, { type: 'sine', from: 120, to: 45, dur: 0.45, gain: 0.26 });
     return 0.55;
+  },
+
+  dash: (context, out) => {
+    noise(context, out, { filter: 'bandpass', from: 900, to: 1900, q: 0.8, dur: 0.12, gain: 0.1 });
+    tone(context, out, { type: 'sine', from: 240, to: 120, dur: 0.1, gain: 0.08 });
+    return 0.14;
   },
 
   buy: (context, out) => {

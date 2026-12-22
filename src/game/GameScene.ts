@@ -50,6 +50,7 @@ import { createBossVisual } from './render/bossArt';
 import {
   clearAllNotices,
   createDamageEffect,
+  createDashEffect,
   createDeathEffect,
   createExplosionEffect,
   createFlashEffect,
@@ -63,9 +64,11 @@ import {
 } from './render/effects';
 import {
   createHud,
-  FLASH_BUTTON,
+  getDashButton,
+  getFlashButton,
   hideBossBar,
   updateHud,
+  type HudButton,
   type HudParts,
 } from './render/hud';
 import {
@@ -149,6 +152,12 @@ export class GameScene extends Phaser.Scene {
   private flashCharge = 0;
   /** Остаток активной вспышки: пока > 0, свет расширен. */
   private flashTimer = 0;
+  /** Остаток рывка и его перезарядки в секундах. */
+  private dashTimer = 0;
+  private dashCooldown = 0;
+  /** Направление текущего рывка (единичный вектор). */
+  private dashDirX = 0;
+  private dashDirY = 0;
   /** Накопитель для расталкивания врагов: пересчитываем не каждый кадр. */
   private separationTimer = 0;
   /** Часы анимации фигуры и таймер пыли шагов. */
@@ -277,6 +286,7 @@ export class GameScene extends Phaser.Scene {
     DOWN: Phaser.Input.Keyboard.Key;
     RIGHT: Phaser.Input.Keyboard.Key;
     SPACE: Phaser.Input.Keyboard.Key;
+    SHIFT: Phaser.Input.Keyboard.Key;
     ESC: Phaser.Input.Keyboard.Key;
   };
 
@@ -385,6 +395,7 @@ export class GameScene extends Phaser.Scene {
       touch: this.isTouchDevice,
       onPause: () => this.togglePause(),
       onFlash: () => this.tryActivateFlash(),
+      onDash: () => this.tryActivateDash(),
     });
     this.uiOverlay = this.add.container(0, 0).setDepth(40);
     this.lowHpVignette = createVignette(
@@ -559,6 +570,7 @@ export class GameScene extends Phaser.Scene {
     this.updateTorchFlash(dt);
     this.updateTorchDrain(dt);
     this.updateHazardTimers(dt);
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
 
     const manaRegen =
       this.manaRegenMultiplier *
@@ -815,6 +827,7 @@ export class GameScene extends Phaser.Scene {
         DOWN: Phaser.Input.Keyboard.KeyCodes.DOWN,
         RIGHT: Phaser.Input.Keyboard.KeyCodes.RIGHT,
         SPACE: Phaser.Input.Keyboard.KeyCodes.SPACE,
+        SHIFT: Phaser.Input.Keyboard.KeyCodes.SHIFT,
         ESC: Phaser.Input.Keyboard.KeyCodes.ESC,
       }) as typeof this.keys;
 
@@ -827,14 +840,21 @@ export class GameScene extends Phaser.Scene {
       // Q — «Вспышка факела». Слушатель висит всегда, но срабатывает
       // только в бою и при полной шкале (см. tryActivateFlash).
       this.input.keyboard.on('keydown-Q', () => this.tryActivateFlash());
+      // Shift — рывок: тоже только в бою и при готовности.
+      this.input.keyboard.on('keydown-SHIFT', () => this.tryActivateDash());
     }
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.gameState !== 'PLAYING') return;
 
-      // Кнопка вспышки стоит ниже полосы HUD: не даём ей запускать стик
-      // движения или выстрел — срабатывает только сама иконка.
-      if (this.isFlashButtonAt(pointer.worldX, pointer.worldY)) return;
+      // Кнопки HUD стоят ниже полосы HUD и выше зоны стиков: не даём им
+      // запускать стик движения или выстрел — срабатывает только сама иконка.
+      if (
+        this.isFlashButtonAt(pointer.worldX, pointer.worldY) ||
+        this.isDashButtonAt(pointer.worldX, pointer.worldY)
+      ) {
+        return;
+      }
 
       // На телефоне касание — это стик или прицел, а не клик мышью.
       if (this.isTouchDevice) {
@@ -868,17 +888,29 @@ export class GameScene extends Phaser.Scene {
   // Левая половина экрана — стик движения, правая — стик прицела и огня.
   // Верхняя полоса HUD не участвует: там панели и кнопка паузы.
 
-  /** Попадает ли указатель в круг кнопки вспышки. */
+  /** Попадает ли указатель в круг кнопки HUD. */
+  private isHudButtonAt(button: HudButton, x: number, y: number): boolean {
+    return Phaser.Math.Distance.Between(x, y, button.x, button.y) <= button.hitRadius;
+  }
+
+  /** Попадает ли указатель в кнопку вспышки (её место зависит от устройства). */
   private isFlashButtonAt(x: number, y: number): boolean {
-    return (
-      Phaser.Math.Distance.Between(x, y, FLASH_BUTTON.x, FLASH_BUTTON.y) <=
-      FLASH_BUTTON.hitRadius
-    );
+    return this.isHudButtonAt(getFlashButton(this.isTouchDevice), x, y);
+  }
+
+  /** Попадает ли указатель в кнопку рывка (её место зависит от устройства). */
+  private isDashButtonAt(x: number, y: number): boolean {
+    return this.isHudButtonAt(getDashButton(this.isTouchDevice), x, y);
   }
 
   private beginTouch(pointer: Phaser.Input.Pointer): void {
     if (pointer.worldY < TOUCH_CONFIG.HUD_SAFE_HEIGHT) return;
-    if (this.isFlashButtonAt(pointer.worldX, pointer.worldY)) return;
+    if (
+      this.isFlashButtonAt(pointer.worldX, pointer.worldY) ||
+      this.isDashButtonAt(pointer.worldX, pointer.worldY)
+    ) {
+      return;
+    }
 
     if (pointer.worldX < GAME_CONFIG.WORLD.WIDTH / 2) {
       if (this.touchMovePointerId !== null) return;
@@ -957,46 +989,97 @@ export class GameScene extends Phaser.Scene {
     this.touchControls?.hideAim();
   }
 
-  private handlePlayerMovement(dt: number): void {
-    let vx = 0;
-    let vy = 0;
-
+  /** Текущий ввод движения: левый стик на телефоне или WASD/стрелки. */
+  private getMoveInput(): { x: number; y: number } {
     if (this.touchMovePointerId !== null) {
       // Аналоговый стик: скорость зависит от того, как далеко отведён палец.
       if (Math.hypot(this.touchMove.x, this.touchMove.y) >= TOUCH_CONFIG.DEADZONE) {
-        vx = this.touchMove.x;
-        vy = this.touchMove.y;
+        return { x: this.touchMove.x, y: this.touchMove.y };
       }
-    } else {
-      if (this.keys.A.isDown || this.keys.LEFT.isDown) vx -= 1;
-      if (this.keys.D.isDown || this.keys.RIGHT.isDown) vx += 1;
-      if (this.keys.W.isDown || this.keys.UP.isDown) vy -= 1;
-      if (this.keys.S.isDown || this.keys.DOWN.isDown) vy += 1;
-
-      if (vx !== 0 && vy !== 0) {
-        vx *= Math.SQRT1_2;
-        vy *= Math.SQRT1_2;
-      }
+      return { x: 0, y: 0 };
     }
 
-    const { WIDTH, HEIGHT, PADDING } = GAME_CONFIG.WORLD;
-    // Замедление действует в фазе, когда факел погас (см. core/phases.ts).
-    // «Лёгкий шаг» добавляет свой множитель поверх фазы.
-    const boonSpeed = this.boons.has('LIGHT_STEP')
-      ? BOON_EFFECTS.LIGHT_STEP_SPEED_MULTIPLIER
-      : 1;
-    // Лужа шлаковика и ледяной снаряд жнеца замедляют рыцаря.
-    const hazardSlow = this.playerSlowTimer > 0 ? GAME_CONFIG.HAZARDS.SLOW_FACTOR : 1;
-    const classSpeed = GUARD_CLASSES[this.runClass].speedMultiplier;
-    const speed =
-      GAME_CONFIG.PLAYER.SPEED *
-      PHASES[this.currentPhase].playerSpeedFactor *
-      boonSpeed *
-      hazardSlow *
-      classSpeed;
+    let x = 0;
+    let y = 0;
+    if (this.keys.A.isDown || this.keys.LEFT.isDown) x -= 1;
+    if (this.keys.D.isDown || this.keys.RIGHT.isDown) x += 1;
+    if (this.keys.W.isDown || this.keys.UP.isDown) y -= 1;
+    if (this.keys.S.isDown || this.keys.DOWN.isDown) y += 1;
 
-    this.playerX = Phaser.Math.Clamp(this.playerX + vx * speed * dt, PADDING, WIDTH - PADDING);
-    this.playerY = Phaser.Math.Clamp(this.playerY + vy * speed * dt, PADDING, HEIGHT - PADDING);
+    if (x !== 0 && y !== 0) {
+      x *= Math.SQRT1_2;
+      y *= Math.SQRT1_2;
+    }
+    return { x, y };
+  }
+
+  /**
+   * Рывок: Shift на клавиатуре или кнопка HUD. Направление — куда ведёт ввод
+   * движения, без него — в сторону прицела. На короткое время даёт
+   * неуязвимость и не суммируется с обычным шагом.
+   */
+  private tryActivateDash(): void {
+    if (this.gameState !== 'PLAYING' || this.dashCooldown > 0 || this.dashTimer > 0) return;
+
+    const input = this.getMoveInput();
+    const hasInput = Math.hypot(input.x, input.y) > 0.01;
+    const angle = hasInput ? Math.atan2(input.y, input.x) : this.aimAngle;
+
+    this.dashDirX = Math.cos(angle);
+    this.dashDirY = Math.sin(angle);
+    this.dashTimer = GAME_CONFIG.DASH.DURATION;
+    this.dashCooldown = GAME_CONFIG.DASH.COOLDOWN;
+    this.invulnTimer = Math.max(this.invulnTimer, GAME_CONFIG.DASH.INVULN_DURATION);
+
+    playSynth(this, 'dash');
+    createDashEffect(this, this.playerX, this.playerY, angle);
+  }
+
+  private handlePlayerMovement(dt: number): void {
+    const input = this.getMoveInput();
+    let vx = input.x;
+    let vy = input.y;
+
+    const { WIDTH, HEIGHT, PADDING } = GAME_CONFIG.WORLD;
+
+    if (this.dashTimer > 0) {
+      // Импульс рывка идёт с постоянной скоростью и не складывается
+      // с обычным шагом; остаток кадра после окончания не догоняется.
+      const step = Math.min(dt, this.dashTimer);
+      const dashSpeed = GAME_CONFIG.DASH.DISTANCE / GAME_CONFIG.DASH.DURATION;
+
+      this.playerX = Phaser.Math.Clamp(
+        this.playerX + this.dashDirX * dashSpeed * step,
+        PADDING,
+        WIDTH - PADDING
+      );
+      this.playerY = Phaser.Math.Clamp(
+        this.playerY + this.dashDirY * dashSpeed * step,
+        PADDING,
+        HEIGHT - PADDING
+      );
+      this.dashTimer = Math.max(0, this.dashTimer - step);
+      vx = this.dashDirX;
+      vy = this.dashDirY;
+    } else {
+      // Замедление действует в фазе, когда факел погас (см. core/phases.ts).
+      // «Лёгкий шаг» добавляет свой множитель поверх фазы.
+      const boonSpeed = this.boons.has('LIGHT_STEP')
+        ? BOON_EFFECTS.LIGHT_STEP_SPEED_MULTIPLIER
+        : 1;
+      // Лужа шлаковика и ледяной снаряд жнеца замедляют рыцаря.
+      const hazardSlow = this.playerSlowTimer > 0 ? GAME_CONFIG.HAZARDS.SLOW_FACTOR : 1;
+      const classSpeed = GUARD_CLASSES[this.runClass].speedMultiplier;
+      const speed =
+        GAME_CONFIG.PLAYER.SPEED *
+        PHASES[this.currentPhase].playerSpeedFactor *
+        boonSpeed *
+        hazardSlow *
+        classSpeed;
+
+      this.playerX = Phaser.Math.Clamp(this.playerX + vx * speed * dt, PADDING, WIDTH - PADDING);
+      this.playerY = Phaser.Math.Clamp(this.playerY + vy * speed * dt, PADDING, HEIGHT - PADDING);
+    }
 
     this.player.setPosition(this.playerX, this.playerY);
     this.playerVisual.shadow.setPosition(this.playerX + 2, this.playerY + 13);
@@ -2558,6 +2641,7 @@ export class GameScene extends Phaser.Scene {
       phasePointsToNext: phase.pointsToNext,
       phaseNext: phase.next,
       flashCharge: this.flashCharge,
+      dashCooldown: this.dashCooldown,
       boss: bossEntity
         ? {
             name: bossEntity.config.name,
@@ -2620,6 +2704,10 @@ export class GameScene extends Phaser.Scene {
     this.shotRecoil = 0;
     this.figureAnimTime = 0;
     this.stepDustTimer = 0;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.dashDirX = 0;
+    this.dashDirY = 0;
   }
 
   /** Перерисовывает фон, если в лагере выбрана другая локация. */
@@ -2798,6 +2886,8 @@ export class GameScene extends Phaser.Scene {
     this.invulnTimer = 0;
     this.flashCharge = 0;
     this.flashTimer = 0;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
     this.runRecorded = false;
     this.player.setAlpha(1);
     this.invulnRing.setVisible(false);

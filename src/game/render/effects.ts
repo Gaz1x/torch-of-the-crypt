@@ -73,6 +73,57 @@ export function createShotFlash(scene: Phaser.Scene, x: number, y: number): void
   });
 }
 
+/** Короткий след рывка: полосы позади рыцаря и расходящееся кольцо. */
+export function createDashEffect(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  angle: number
+): void {
+  const dirX = Math.cos(angle);
+  const dirY = Math.sin(angle);
+
+  for (let i = 0; i < 4; i++) {
+    const distance = 12 + i * 16;
+    const streak = scene.add
+      .rectangle(
+        x - dirX * distance,
+        y - dirY * distance,
+        26 - i * 4,
+        3,
+        0x7dd3fc,
+        0.42 - i * 0.08
+      )
+      .setRotation(angle)
+      .setDepth(23)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    scene.tweens.add({
+      targets: streak,
+      x: x - dirX * (distance + 14),
+      y: y - dirY * (distance + 14),
+      alpha: 0,
+      scaleX: 0.35,
+      duration: 220,
+      ease: 'Quad.easeOut',
+      onComplete: () => streak.destroy(),
+    });
+  }
+
+  const ring = scene.add
+    .circle(x, y, 14, 0x7dd3fc, 0.3)
+    .setDepth(23)
+    .setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({
+    targets: ring,
+    scale: 1.9,
+    alpha: 0,
+    duration: 180,
+    ease: 'Quad.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+}
+
 /** Вспышка разлома в момент появления врага: кольцо, искры и дымок. */
 export function createSpawnEffect(
   scene: Phaser.Scene,

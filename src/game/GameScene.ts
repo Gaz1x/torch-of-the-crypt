@@ -18,6 +18,14 @@ import {
 } from './core/profile';
 import { getDailyKey, getDailyRun, type DailyRun } from './core/daily';
 import { getMastery } from './core/mastery';
+import { clampDepth, getDepthEffects, MAX_DEPTH, type DepthEffects } from './core/depth';
+import {
+  getRitualKind,
+  RITUAL_HUNT_ELITES,
+  RITUAL_VALUES,
+  RITUALS,
+  type RitualKind,
+} from './core/objectives';
 import { getTrialEffects, getTrialMultiplier, type TrialEffects, type TrialKey } from './core/trials';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
 import { startAttempt, track } from './core/analytics';
@@ -29,7 +37,10 @@ import {
   type GuardClassKey,
 } from './core/guardClasses';
 import {
+  DEFAULT_UPGRADES,
   getUpgradeBonuses,
+  UPGRADE_SPECIAL_VALUES,
+  type UpgradeBonuses,
   type UpgradeKey,
 } from './core/upgrades';
 import type {
@@ -94,6 +105,7 @@ import {
   ensureGlowTexture,
   GLOW_TEXTURE_KEY,
   UI_COLORS,
+  UI_FONT,
 } from './render/uiKit';
 
 // ============================================================================
@@ -107,6 +119,33 @@ type GameState = 'START' | 'PLAYING' | 'PAUSED' | 'GIFT' | 'GAMEOVER' | 'VICTORY
 
 /** Римские номера этажей для строки HUD. */
 const FLOOR_ROMAN = ['I', 'II', 'III'] as const;
+
+/** Активный ритуал этажа: маркеры в мире и прогресс его цели. */
+interface BrazierNode {
+  x: number;
+  y: number;
+  lit: boolean;
+  progress: number;
+  container: Phaser.GameObjects.Container;
+  ring: Phaser.GameObjects.Arc;
+  base: Phaser.GameObjects.Arc;
+  flame: Phaser.GameObjects.Arc;
+  progressGraphics: Phaser.GameObjects.Graphics;
+}
+
+interface RitualState {
+  kind: RitualKind;
+  floorIndex: number;
+  wave: WaveConfig;
+  spawnTimer: number;
+  braziers: BrazierNode[];
+  litCount: number;
+  target: EnemyEntity | null;
+  targetMarker: Phaser.GameObjects.Arc | null;
+  escortTimer: number;
+  timeLeft: number;
+  duration: number;
+}
 
 // Покачивание фигуры рыцаря при ходьбе (см. updateFigureAnimation).
 /** Высота подскока корпуса и боковой шаг в мировых пикселях. */
@@ -180,6 +219,10 @@ export class GameScene extends Phaser.Scene {
   private cooldownMultiplier = 1;
   /** Множитель восстановления маны из улучшения «Поток эфира». */
   private manaRegenMultiplier = 1;
+  /** Рассчитанные бонусы улучшений: урон, особые свойства 3 уровня. */
+  private upgradeBonuses: UpgradeBonuses = getUpgradeBonuses(DEFAULT_UPGRADES);
+  /** Перезарядка «Эфирного щита» после поглощённого удара. */
+  private shieldCooldown = 0;
   /** Класс, выбранный в лагере для следующего спуска. */
   private selectedClass: GuardClassKey = DEFAULT_GUARD_CLASS;
   /** Класс текущего забега: фиксируется в beginRun и не меняется в бою. */
@@ -231,6 +274,12 @@ export class GameScene extends Phaser.Scene {
   /** Локация, в которой идёт спуск, и выбранная в лагере. */
   private levelIndex = 0;
   private selectedLevel = 0;
+  /** Выбранная в лагере и зафиксированная на спуск глубина. */
+  private selectedDepth = 0;
+  private runDepth = 0;
+  private depthEffects: DepthEffects = getDepthEffects(0);
+  /** Активный ритуал последней волны этажа (индексы 2, 5, 8). */
+  private ritual: RitualState | null = null;
   private waveSpawned = 0;
   private waveSpawnTimer = 0;
   private waveTransitionTimer = 0;
@@ -347,6 +396,10 @@ export class GameScene extends Phaser.Scene {
 
     // В лагере по умолчанию выбрана последняя открытая локация.
     this.selectedLevel = this.profile.unlockedLevels - 1;
+    this.selectedDepth = Math.min(
+      this.selectedDepth,
+      this.profile.maxDepth[this.selectedLevel] ?? 0
+    );
 
     // Старые сохранения могли наиграть условия достижений до их появления.
     const legacyAchievements = evaluateAchievements(this.profile);
@@ -494,9 +547,10 @@ export class GameScene extends Phaser.Scene {
   /** Пересчитывает характеристики стража из улучшений, мастерства и испытаний. */
   private applyProfileBonuses(): void {
     const bonuses = getUpgradeBonuses(this.profile.upgrades);
-    const mastery = getMastery(this.profile.levelStats[this.levelIndex]?.victories ?? 0);
+    const mastery = getMastery(this.profile.maxDepth[this.levelIndex] ?? 0);
     const trials = getTrialEffects(new Set(this.getRunTrials()));
     const guardClass = GUARD_CLASSES[this.runClass];
+    this.upgradeBonuses = bonuses;
     this.trialEffects = trials;
 
     // «Стеклянный страж» отменяет любые бонусы здоровья, включая класс.
@@ -579,6 +633,7 @@ export class GameScene extends Phaser.Scene {
     this.updateTorchDrain(dt);
     this.updateHazardTimers(dt);
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
 
     const manaRegen =
       this.manaRegenMultiplier *
@@ -1402,6 +1457,14 @@ export class GameScene extends Phaser.Scene {
     if (this.boons.has('DOUBLE_SHOT')) {
       this.spawnPlayerProjectile(this.aimAngle + 0.13);
     }
+
+    // «Двойная искра»: каждый 4-й выстрел выпускает второй снаряд под углом.
+    if (
+      this.upgradeBonuses.doubleSpark &&
+      this.shotsFired % UPGRADE_SPECIAL_VALUES.DOUBLE_SPARK_EVERY === 0
+    ) {
+      this.spawnPlayerProjectile(this.aimAngle - UPGRADE_SPECIAL_VALUES.DOUBLE_SPARK_ANGLE);
+    }
   }
 
   private spawnPlayerProjectile(angle: number): void {
@@ -1430,6 +1493,7 @@ export class GameScene extends Phaser.Scene {
       damage:
         GAME_CONFIG.COMBAT.PROJECTILE_DAMAGE +
         GUARD_CLASSES[this.runClass].damageBonus +
+        this.upgradeBonuses.emberDamage +
         (this.boons.has('HOT_SHOT') ? BOON_EFFECTS.HOT_SHOT_DAMAGE : 0),
     });
   }
@@ -1515,6 +1579,13 @@ export class GameScene extends Phaser.Scene {
       if (dist < PICKUP_RADIUS) {
         this.mana = Math.min(GAME_CONFIG.COMBAT.MAX_MANA, this.mana + orb.value);
         this.manaCollected += orb.value;
+        // «Эфирный шаг»: кристалл маны сокращает перезарядку рывка.
+        if (this.upgradeBonuses.etherealStep) {
+          this.dashCooldown = Math.max(
+            0,
+            this.dashCooldown - UPGRADE_SPECIAL_VALUES.ETHEREAL_STEP_DASH_REFUND
+          );
+        }
         playSynth(this, 'pickup');
         showFloatingText(this, this.playerX, this.playerY - 24, `+${orb.value} Маны`, '#38bdf8');
         orb.container.destroy();
@@ -1554,6 +1625,11 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    if (this.ritual) {
+      this.updateRitual(dt);
+      return;
+    }
+
     if (this.waveSpawned < this.getWaveSpawnCount(wave)) {
       this.waveSpawnTimer -= dt;
 
@@ -1587,9 +1663,10 @@ export class GameScene extends Phaser.Scene {
     if (!adds || !this.enemies.some((e) => e.isBoss)) return;
 
     const alive = this.enemies.filter((e) => !e.isBoss).length;
+    const maxAlive = adds.maxAlive + this.depthEffects.bossAddsBonus;
     this.bossAddsTimer -= dt;
 
-    if (this.bossAddsTimer > 0 || alive >= adds.maxAlive) return;
+    if (this.bossAddsTimer > 0 || alive >= maxAlive) return;
 
     this.spawnEnemy(this.pickWeightedEnemy(adds.weights));
     this.bossAddsTimer = adds.spawnInterval;
@@ -1621,7 +1698,8 @@ export class GameScene extends Phaser.Scene {
     this.waveIndex = index;
 
     // Метрика: первый заход на этаж и выход босса.
-    const floor = getFloorIndex(this.level, index) + 1;
+    const floorIndex = getFloorIndex(this.level, index);
+    const floor = floorIndex + 1;
     if (floor > this.maxFloorReached) {
       this.maxFloorReached = floor;
       if (floor > 1) {
@@ -1649,19 +1727,308 @@ export class GameScene extends Phaser.Scene {
     this.guaranteedQueue = [...(wave.guaranteed ?? [])];
     this.bossAddsTimer = wave.adds?.startDelay ?? 0;
 
-    const detail = wave.boss
-      ? 'Хранитель крипты вышел на охоту · не дайте факелу погаснуть'
-      : `${this.getWaveSpawnCount(wave)} теней · не дайте факелу погаснуть`;
-    showWaveNotice(this, index + 1, this.level.waves.length, wave.name, detail);
+    const ritualKind =
+      !wave.boss && isFloorEnd(this.level, index)
+        ? getRitualKind(this.levelIndex, floorIndex)
+        : null;
+    const detail = ritualKind
+      ? RITUALS[ritualKind].description
+      : wave.boss
+        ? 'Хранитель крипты вышел на охоту · не дайте факелу погаснуть'
+        : `${this.getWaveSpawnCount(wave)} теней · не дайте факелу погаснуть`;
+    showWaveNotice(
+      this,
+      index + 1,
+      this.level.waves.length,
+      ritualKind ? RITUALS[ritualKind].name : wave.name,
+      detail
+    );
+
+    if (ritualKind) {
+      this.startRitual(ritualKind, wave, floorIndex);
+      return;
+    }
 
     if (wave.boss) {
       this.spawnBoss(wave.boss);
       for (const escort of wave.escorts ?? []) {
-        for (let i = 0; i < escort.count; i++) {
+        const count = escort.count + this.depthEffects.bossEscortBonus;
+        for (let i = 0; i < count; i++) {
           this.spawnEnemy(escort.type);
         }
       }
     }
+  }
+
+  // ------------------------------------------------------------------ РИТУАЛЫ
+
+  /** Запускает особую цель последней волны этажа вместо обычной зачистки. */
+  private startRitual(kind: RitualKind, wave: WaveConfig, floorIndex: number): void {
+    this.clearRitual();
+    const ritual: RitualState = {
+      kind,
+      floorIndex,
+      wave,
+      spawnTimer: 0.8,
+      braziers: [],
+      litCount: 0,
+      target: null,
+      targetMarker: null,
+      escortTimer: RITUAL_VALUES.HUNT_ESCORT_RESPAWN_INTERVAL,
+      timeLeft: RITUAL_VALUES.SURVIVAL_DURATION,
+      duration: RITUAL_VALUES.SURVIVAL_DURATION,
+    };
+    this.ritual = ritual;
+
+    track('ritual_start', {
+      kind,
+      location: String(this.levelIndex + 1),
+      floor: String(floorIndex + 1),
+      attempt: this.runAttempt,
+      depth: this.runDepth,
+    });
+
+    if (kind === 'BRAZIERS') {
+      this.createBraziers(ritual);
+      return;
+    }
+
+    if (kind === 'HUNT') {
+      const eliteIndex =
+        (this.levelIndex + floorIndex) % RITUAL_HUNT_ELITES.length;
+      const target = this.spawnEnemy(RITUAL_HUNT_ELITES[eliteIndex]);
+      ritual.target = target;
+      ritual.targetMarker = this.add
+        .circle(target.x, target.y, target.config.radius + 12, 0x000000, 0)
+        .setStrokeStyle(3, 0xef4444, 0.9)
+        .setDepth(22)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      for (let i = 0; i < RITUAL_VALUES.HUNT_INITIAL_ESCORTS; i++) {
+        this.spawnEnemy(this.pickWeightedEnemy(wave.weights));
+      }
+      return;
+    }
+
+    // «Натиск»: тени лезут с ускоренным спавном, пока не выйдет время.
+    ritual.spawnTimer = 0.5;
+  }
+
+  private createBraziers(ritual: RitualState): void {
+    const positions = RITUAL_VALUES.BRAZIER_POSITIONS;
+    for (let i = 0; i < RITUAL_VALUES.BRAZIER_COUNT; i++) {
+      const position = positions[i % positions.length];
+      const container = this.add.container(position.x, position.y).setDepth(21);
+      const ring = this.add
+        .circle(0, 0, RITUAL_VALUES.BRAZIER_RADIUS, 0x000000, 0)
+        .setStrokeStyle(2, 0xfbbf24, 0.32);
+      const base = this.add
+        .circle(0, 0, 14, 0x1e293b, 1)
+        .setStrokeStyle(2, 0x94a3b8, 0.9);
+      const inner = this.add.circle(0, 0, 7, 0x0f172a, 1);
+      const flame = this.add
+        .circle(0, 0, 11, 0xfbbf24, 0)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      const progressGraphics = this.add.graphics();
+      const label = this.add
+        .text(0, -RITUAL_VALUES.BRAZIER_RADIUS - 14, `ЖАРОВНЯ ${i + 1}`, {
+          fontFamily: UI_FONT.body,
+          fontSize: '9px',
+          fontStyle: 'bold',
+          color: '#f0c674',
+          letterSpacing: 1,
+        })
+        .setOrigin(0.5);
+      container.add([ring, base, inner, flame, progressGraphics, label]);
+
+      ritual.braziers.push({
+        x: position.x,
+        y: position.y,
+        lit: false,
+        progress: 0,
+        container,
+        ring,
+        base,
+        flame,
+        progressGraphics,
+      });
+    }
+  }
+
+  private redrawBrazierProgress(b: BrazierNode): void {
+    b.progressGraphics.clear();
+    if (b.lit || b.progress <= 0) return;
+    b.progressGraphics.lineStyle(4, 0xfbbf24, 0.95);
+    b.progressGraphics.beginPath();
+    b.progressGraphics.arc(
+      0,
+      0,
+      RITUAL_VALUES.BRAZIER_RADIUS - 4,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * b.progress,
+      false
+    );
+    b.progressGraphics.strokePath();
+  }
+
+  private lightBrazier(ritual: RitualState, b: BrazierNode): void {
+    b.lit = true;
+    b.progress = 1;
+    ritual.litCount += 1;
+    b.flame.setAlpha(1);
+    b.base.setFillStyle(0xf97316, 1).setStrokeStyle(2, 0xfbbf24, 1);
+    b.ring.setStrokeStyle(2, 0xfbbf24, 0.75);
+    this.redrawBrazierProgress(b);
+    playSynth(this, 'pickup');
+    showFloatingText(
+      this,
+      b.x,
+      b.y - RITUAL_VALUES.BRAZIER_RADIUS - 24,
+      `Жаровня ${ritual.litCount}/${RITUAL_VALUES.BRAZIER_COUNT}`,
+      '#fbbf24'
+    );
+  }
+
+  private updateRitual(dt: number): void {
+    const ritual = this.ritual;
+    if (!ritual) return;
+
+    if (ritual.kind === 'BRAZIERS') {
+      this.updateRitualSpawns(ritual, dt, 1, 0);
+
+      for (const b of ritual.braziers) {
+        if (b.lit) continue;
+        const dist = Phaser.Math.Distance.Between(b.x, b.y, this.playerX, this.playerY);
+        if (dist <= RITUAL_VALUES.BRAZIER_RADIUS) {
+          b.progress = Math.min(
+            1,
+            b.progress + dt / RITUAL_VALUES.BRAZIER_LIGHT_TIME
+          );
+          if (b.progress >= 1) {
+            this.lightBrazier(ritual, b);
+          } else {
+            this.redrawBrazierProgress(b);
+          }
+        } else if (b.progress > 0) {
+          b.progress = 0;
+          this.redrawBrazierProgress(b);
+        }
+      }
+
+      if (ritual.litCount >= RITUAL_VALUES.BRAZIER_COUNT) {
+        this.finishRitual();
+      }
+      return;
+    }
+
+    if (ritual.kind === 'HUNT') {
+      const target = ritual.target;
+      if (!target || !this.enemies.includes(target)) {
+        this.finishRitual();
+        return;
+      }
+
+      if (ritual.targetMarker) {
+        const pulse = 1 + Math.sin(this.time.now * 0.006) * 0.08;
+        ritual.targetMarker
+          .setPosition(target.x, target.y)
+          .setScale(pulse)
+          .setAlpha(0.65 + Math.sin(this.time.now * 0.009) * 0.25);
+      }
+
+      ritual.escortTimer -= dt;
+      const escorts = this.enemies.length - 1;
+      if (
+        ritual.escortTimer <= 0 &&
+        escorts < RITUAL_VALUES.HUNT_ESCORT_COUNT
+      ) {
+        this.spawnEnemy(this.pickWeightedEnemy(ritual.wave.weights));
+        ritual.escortTimer = RITUAL_VALUES.HUNT_ESCORT_RESPAWN_INTERVAL;
+      }
+      return;
+    }
+
+    // «Натиск»: спавн ускорен, факел тускнеет к концу испытания.
+    ritual.timeLeft = Math.max(0, ritual.timeLeft - dt);
+    this.updateRitualSpawns(
+      ritual,
+      dt,
+      RITUAL_VALUES.SURVIVAL_SPAWN_INTERVAL_MULTIPLIER,
+      RITUAL_VALUES.SURVIVAL_EXTRA_MAX_ALIVE
+    );
+    if (ritual.timeLeft <= 0) {
+      this.finishRitual();
+      return;
+    }
+    this.applyCurrentPhase();
+  }
+
+  private updateRitualSpawns(
+    ritual: RitualState,
+    dt: number,
+    intervalMultiplier: number,
+    extraMaxAlive: number
+  ): void {
+    ritual.spawnTimer -= dt;
+    if (ritual.spawnTimer > 0) return;
+
+    const maxAlive = this.getWaveMaxAlive(ritual.wave) + extraMaxAlive;
+    if (this.enemies.length >= maxAlive) return;
+
+    const guaranteed = this.guaranteedQueue.shift();
+    const type = guaranteed ?? this.pickWeightedEnemy(ritual.wave.weights);
+    this.spawnEnemy(type);
+    ritual.spawnTimer = Math.max(
+      0.15,
+      ritual.wave.spawnInterval * intervalMultiplier
+    );
+  }
+
+  /** Завершает ритуал, выжигает остатки теней и открывает выбор дара. */
+  private finishRitual(): void {
+    const ritual = this.ritual;
+    if (!ritual) return;
+
+    if (ritual.kind === 'SURVIVAL') {
+      playSynth(this, 'flash');
+      createFlashEffect(this, this.playerX, this.playerY);
+    } else {
+      playSynth(this, 'floor');
+    }
+
+    track('ritual_end', {
+      kind: ritual.kind,
+      location: String(this.levelIndex + 1),
+      floor: String(ritual.floorIndex + 1),
+      attempt: this.runAttempt,
+      depth: this.runDepth,
+    });
+
+    for (const e of this.enemies) {
+      createDeathEffect(
+        this,
+        e.x,
+        e.y,
+        e.config.strokeColor,
+        e.config.elite ? 1.5 : 1
+      );
+      e.container.destroy();
+      e.hpBar?.destroy();
+      e.hpBarBack?.destroy();
+    }
+    this.enemies = [];
+
+    this.clearRitual();
+    this.applyCurrentPhase();
+    this.completeWave();
+  }
+
+  private clearRitual(): void {
+    if (!this.ritual) return;
+    for (const b of this.ritual.braziers) {
+      b.container.destroy(true);
+    }
+    this.ritual.targetMarker?.destroy();
+    this.ritual = null;
   }
 
   private completeWave(): void {
@@ -1674,8 +2041,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // Короткая передышка между волнами.
-    this.hp = Math.min(this.maxHp, this.hp + 1);
+    // Короткая передышка между волнами. С 3-й ступени глубины лечения нет.
+    if (this.depthEffects.healBetweenWaves) {
+      this.hp = Math.min(this.maxHp, this.hp + 1);
+    }
     this.mana = Math.min(GAME_CONFIG.COMBAT.MAX_MANA, this.mana + 25);
 
     // Конец этажа: вместо таймера показываем выбор дара.
@@ -1729,11 +2098,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Мастерство локации: после 10 побед здесь страж начинает спуск
-   * со случайным даром. Дар выдаётся до восстановления HP.
+   * Мастерство локации: на глубине V страж начинает спуск со случайным
+   * даром. Дар выдаётся до восстановления HP.
    */
   private grantMasteryBoon(): void {
-    const mastery = getMastery(this.profile.levelStats[this.levelIndex]?.victories ?? 0);
+    const mastery = getMastery(this.profile.maxDepth[this.levelIndex] ?? 0);
     if (!mastery.startingBoon) return;
 
     const [boon] = pickBoonChoices(this.boons, 1);
@@ -1762,13 +2131,20 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private spawnEnemy(type: EnemyTypeKey): void {
-    // Скорость берём из конфига на момент спавна: испытание «Быстрые тени»
-    // действует только на этот спуск и не меняет общий конфиг.
+  private spawnEnemy(type: EnemyTypeKey): EnemyEntity {
+    // Здоровье растёт с индексом локации и глубиной; скорость — только от
+    // испытаний и глубины. Конфиги не мутируются: масштаб живёт в этом спуске.
     const base = GAME_CONFIG.ENEMIES[type];
     const cfg: EnemyConfig = {
       ...base,
-      speed: base.speed * this.trialEffects.enemySpeedMultiplier,
+      hp:
+        base.hp *
+        (1 + GAME_CONFIG.SCALING.ENEMY_HP_PER_LOCATION * this.levelIndex) *
+        this.depthEffects.hpMultiplier,
+      speed:
+        base.speed *
+        this.trialEffects.enemySpeedMultiplier *
+        this.depthEffects.enemySpeedMultiplier,
     };
     const crack = Phaser.Utils.Array.GetRandom(this.cracks);
     const visual = createEnemyVisual(this, type, cfg, crack.x, crack.y);
@@ -1786,7 +2162,7 @@ export class GameScene extends Phaser.Scene {
     createSpawnEffect(this, crack.x, crack.y, cfg.strokeColor);
     this.playSpawnAppear(visual.container);
 
-    this.enemies.push({
+    const enemy: EnemyEntity = {
       type,
       config: cfg,
       behavior: cfg.behavior,
@@ -1807,19 +2183,29 @@ export class GameScene extends Phaser.Scene {
       specialTimer: cfg.blinkInterval ?? 0,
       contactCooldown: 0,
       stunTimer: 0,
+      searingTimer: 0,
       state: 'CHASE',
       stateTimer: 0,
       chargeAngle: 0,
       isBoss: false,
       hasEnraged: false,
-    });
+    };
+    this.enemies.push(enemy);
+    return enemy;
   }
 
   private spawnBoss(key: BossTypeKey): void {
     const base = BOSS_CONFIG[key];
     const cfg: BossConfig = {
       ...base,
-      speed: base.speed * this.trialEffects.enemySpeedMultiplier,
+      hp:
+        base.hp *
+        (1 + GAME_CONFIG.SCALING.BOSS_HP_PER_LOCATION * this.levelIndex) *
+        this.depthEffects.hpMultiplier,
+      speed:
+        base.speed *
+        this.trialEffects.enemySpeedMultiplier *
+        this.depthEffects.enemySpeedMultiplier,
     };
     // Босс крупный, поэтому появляется в глубине зала, а не из разлома у стены.
     const { WIDTH, HEIGHT } = GAME_CONFIG.WORLD;
@@ -1851,6 +2237,7 @@ export class GameScene extends Phaser.Scene {
       specialTimer: 4.5,
       contactCooldown: 0,
       stunTimer: 0,
+      searingTimer: 0,
       state: 'CHASE',
       stateTimer: 0,
       chargeAngle: 0,
@@ -1873,6 +2260,27 @@ export class GameScene extends Phaser.Scene {
 
       e.contactCooldown = Math.max(0, e.contactCooldown - dt);
       this.updateEnemyVisual(e, dist, time);
+
+      // «Жгучий свет»: враги в круге света получают урон раз в 2 секунды.
+      if (this.upgradeBonuses.searingLight && e.inLight) {
+        e.searingTimer -= dt;
+        if (e.searingTimer <= 0) {
+          e.searingTimer = UPGRADE_SPECIAL_VALUES.SEARING_LIGHT_INTERVAL;
+          e.hp -= UPGRADE_SPECIAL_VALUES.SEARING_LIGHT_DAMAGE;
+          createHitSpark(this, e.x, e.y);
+          this.updateEnemyHpBar(e);
+
+          if (e.hp <= 0) {
+            const wasBoss = e.isBoss;
+            this.killEnemy(e, i, true);
+            if (wasBoss) {
+              this.handleBossDefeated();
+              return;
+            }
+            continue;
+          }
+        }
+      }
 
       // «Вспышка факела»: оглушённый враг замирает, но остаётся уязвимым.
       // Попадания снарядов ниже обрабатываются всегда, поэтому оглушение
@@ -1931,15 +2339,7 @@ export class GameScene extends Phaser.Scene {
 
           e.hp -= p.damage;
           this.shotsHit++;
-
-          if (e.isBoss) {
-            // Полоса босса обновляется каждый кадр в updateHUD().
-          } else if (e.hpBar) {
-            const maxWidth = (e.hpBar.getData('maxWidth') as number | undefined) ?? 34;
-            e.hpBar.width = Math.max(0, (e.hp / e.maxHp) * maxWidth);
-            e.hpBar.setVisible(true);
-            e.hpBarBack?.setVisible(true);
-          }
+          this.updateEnemyHpBar(e);
 
           if (e.hp <= 0) {
             killed = true;
@@ -2061,6 +2461,15 @@ export class GameScene extends Phaser.Scene {
       this.clampEnemyPosition(e);
       e.container.setPosition(e.x, e.y);
     }
+  }
+
+  /** Ширина полоски здоровья: у босса её заменяет общая полоса в HUD. */
+  private updateEnemyHpBar(e: EnemyEntity): void {
+    if (e.isBoss || !e.hpBar) return;
+    const maxWidth = (e.hpBar.getData('maxWidth') as number | undefined) ?? 34;
+    e.hpBar.width = Math.max(0, (e.hp / e.maxHp) * maxWidth);
+    e.hpBar.setVisible(true);
+    e.hpBarBack?.setVisible(true);
   }
 
   private updateEnemyVisual(e: EnemyEntity, distToPlayer: number, time: number): void {
@@ -2281,7 +2690,12 @@ export class GameScene extends Phaser.Scene {
     const cfg = e.config as BossConfig;
 
     // Ярость на половине HP: все боссы ускоряются, а Пожиратель зовёт сталкеров.
-    if (!e.hasEnraged && e.hp <= e.maxHp * cfg.enrageThreshold) {
+    // На максимальной глубине босс звереет раньше.
+    const enrageAt = Math.min(
+      1,
+      cfg.enrageThreshold + this.depthEffects.bossEnrageThresholdBonus
+    );
+    if (!e.hasEnraged && e.hp <= e.maxHp * enrageAt) {
       e.hasEnraged = true;
       showFloatingText(this, e.x, e.y - cfg.radius - 18, 'ЯРОСТЬ', '#ef4444');
       this.cameras.main.shake(260, 0.01);
@@ -2619,6 +3033,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private killEnemy(e: EnemyEntity, index: number, rewards: boolean): void {
+    // «Охота» завершится в updateRitual: там безопасно очистить поле.
+    if (this.ritual?.kind === 'HUNT' && e === this.ritual.target) {
+      this.ritual.target = null;
+    }
+
     const deathIntensity = e.isBoss ? 2 : e.config.elite ? 1.5 : 1;
     createDeathEffect(this, e.x, e.y, e.config.strokeColor, deathIntensity);
     // У босса свой звук — он играет в handleBossDefeated.
@@ -2676,6 +3095,20 @@ export class GameScene extends Phaser.Scene {
   private damagePlayer(amount: number): void {
     if (this.gameState !== 'PLAYING' || this.invulnTimer > 0) return;
 
+    // «Эфирный щит»: при достаточной мане удар поглощается за счёт эфира.
+    if (
+      this.upgradeBonuses.etherealShield &&
+      this.shieldCooldown <= 0 &&
+      this.mana >= UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_MANA_THRESHOLD
+    ) {
+      this.mana -= UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_MANA_COST;
+      this.shieldCooldown = UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_COOLDOWN;
+      this.invulnTimer = Math.max(this.invulnTimer, GAME_CONFIG.PLAYER.INVULN_DURATION);
+      playSynth(this, 'pickup');
+      showFloatingText(this, this.playerX, this.playerY - 34, 'Эфирный щит!', '#7dd3fc');
+      return;
+    }
+
     this.hp = Math.max(0, this.hp - amount);
 
     const invulnBonus = this.boons.has('SECOND_WIND')
@@ -2731,12 +3164,43 @@ export class GameScene extends Phaser.Scene {
 
     // Сколько врагов ещё осталось побить в текущей волне:
     // непоявившиеся + уже на поле.
-    const pendingSpawns = wave && !wave.boss
+    const pendingSpawns = wave && !wave.boss && !this.ritual
       ? Math.max(0, this.getWaveSpawnCount(wave) - this.waveSpawned)
       : 0;
     const addsAlive = wave?.boss
       ? this.enemies.filter((e) => !e.isBoss).length
       : 0;
+
+    let ritualInfo: {
+      name: string;
+      progress: string;
+      ratio: number | null;
+    } | null = null;
+    if (this.ritual) {
+      const kind = this.ritual.kind;
+      if (kind === 'BRAZIERS') {
+        ritualInfo = {
+          name: RITUALS[kind].name,
+          progress: `ЗАЖЖЕНО ${this.ritual.litCount} / ${RITUAL_VALUES.BRAZIER_COUNT}`,
+          ratio: this.ritual.litCount / RITUAL_VALUES.BRAZIER_COUNT,
+        };
+      } else if (kind === 'HUNT') {
+        const target = this.ritual.target;
+        ritualInfo = {
+          name: RITUALS[kind].name,
+          progress: target
+            ? `ЭЛИТА ${Math.ceil(target.hp)} / ${Math.ceil(target.maxHp)}`
+            : 'ЦЕЛЬ ПОВЕРЖЕНА',
+          ratio: target ? target.hp / target.maxHp : 0,
+        };
+      } else {
+        ritualInfo = {
+          name: RITUALS[kind].name,
+          progress: `ОСТАЛОСЬ ${Math.ceil(this.ritual.timeLeft)} С`,
+          ratio: 1 - this.ritual.timeLeft / this.ritual.duration,
+        };
+      }
+    }
 
     updateHud(this.hud, {
       hp: this.hp,
@@ -2758,6 +3222,7 @@ export class GameScene extends Phaser.Scene {
       phaseNext: phase.next,
       flashCharge: this.flashCharge,
       dashCooldown: this.dashCooldown,
+      ritual: ritualInfo,
       boss: bossEntity
         ? {
             name: bossEntity.config.name,
@@ -2788,6 +3253,7 @@ export class GameScene extends Phaser.Scene {
     this.guaranteedQueue = [];
     this.bossAddsTimer = 0;
     this.torchDrainTimer = 0;
+    this.clearRitual();
 
     this.slowPools.forEach((pool) => pool.graphic.destroy());
     this.slowPools = [];
@@ -2885,6 +3351,10 @@ export class GameScene extends Phaser.Scene {
     // В лагере факел всегда горит ровно — кольцо света янтарное.
     this.currentPhase = getPhase(0);
     this.torchDrainTimer = 0;
+    this.selectedDepth = Math.min(
+      this.selectedDepth,
+      this.profile.maxDepth[this.selectedLevel] ?? 0
+    );
     this.applyCurrentPhase();
 
     drawStartScreen(
@@ -2899,7 +3369,16 @@ export class GameScene extends Phaser.Scene {
         levels: LEVELS.map((level) => level.name),
         onChange: (index) => {
           this.selectedLevel = index;
+          this.selectedDepth = Math.min(
+            this.selectedDepth,
+            this.profile.maxDepth[index] ?? 0
+          );
           this.refreshEnvironment(index);
+        },
+        depth: this.selectedDepth,
+        maxDepths: this.profile.maxDepth,
+        onDepthChange: (depth) => {
+          this.selectedDepth = clampDepth(depth);
         },
       },
       {
@@ -2929,6 +3408,8 @@ export class GameScene extends Phaser.Scene {
     if (this.profile.daily.key === today && this.profile.daily.used) return;
     this.pendingDailyRun = getDailyRun(today, this.profile.unlockedLevels);
     this.selectedLevel = this.pendingDailyRun.levelIndex;
+    // «Спуск дня» всегда идёт по обычной, нулевой глубине.
+    this.selectedDepth = 0;
     this.startGame();
   }
 
@@ -2937,6 +3418,11 @@ export class GameScene extends Phaser.Scene {
     if (this.startingRun) return;
     // Закрытую локацию запустить нельзя.
     if (this.selectedLevel >= this.profile.unlockedLevels) return;
+    // Глубина не может быть выше открытой в этой локации.
+    this.selectedDepth = Math.min(
+      this.selectedDepth,
+      this.profile.maxDepth[this.selectedLevel] ?? 0
+    );
     this.startingRun = true;
 
     // Меню убираем в том же кадре, где создаётся переход: арена под ним
@@ -2959,17 +3445,21 @@ export class GameScene extends Phaser.Scene {
   /** Сбрасывает партию и запускает первую волну выбранной локации. */
   private beginRun(): void {
     this.levelIndex = this.selectedLevel;
-    // Класс фиксируется на весь забег: смена карточки в лагере не влияет на бой.
-    this.runClass = this.selectedClass;
-    this.refreshEnvironment(this.levelIndex);
     // Ежедневный набор действует только на этот забег; обычный старт его снимает.
     this.runDaily = this.pendingDailyRun;
     this.pendingDailyRun = null;
+    // Глубина фиксируется на весь забег. «Спуск дня» всегда идёт на нулевой.
+    this.runDepth = this.runDaily ? 0 : clampDepth(this.selectedDepth);
+    this.depthEffects = getDepthEffects(this.runDepth);
+    // Класс фиксируется на весь забег: смена карточки в лагере не влияет на бой.
+    this.runClass = this.selectedClass;
+    this.refreshEnvironment(this.levelIndex);
     this.runAttempt = startAttempt();
     this.maxFloorReached = 1;
     track('run_start', {
       location: String(this.levelIndex + 1),
       attempt: this.runAttempt,
+      depth: this.runDepth,
       control: isTouchUi() ? 'touch' : 'keyboard',
     });
     this.clearField();
@@ -3007,6 +3497,7 @@ export class GameScene extends Phaser.Scene {
     this.flashTimer = 0;
     this.dashTimer = 0;
     this.dashCooldown = 0;
+    this.shieldCooldown = 0;
     this.runRecorded = false;
     this.player.setAlpha(1);
     this.invulnRing.setVisible(false);
@@ -3072,6 +3563,7 @@ export class GameScene extends Phaser.Scene {
       wave: this.waveIndex + 1,
       wavesTotal: this.level.waves.length,
       floor: getFloorIndex(this.level, this.waveIndex) + 1,
+      depth: this.runDepth,
       bossesKilled: this.bossesKilled,
       hp: this.hp,
       maxHp: this.maxHp,
@@ -3107,6 +3599,7 @@ export class GameScene extends Phaser.Scene {
       bossesKilled: stats.bossesKilled,
       rank: calculateRank(stats).letter,
       levelIndex: this.levelIndex,
+      depth: this.runDepth,
       killsByType: this.runKills,
       daily: this.runDaily !== null,
       echoBonus: this.runDaily?.echoBonus,
@@ -3146,6 +3639,7 @@ export class GameScene extends Phaser.Scene {
       duration: Math.round(stats.survivalTime),
       score: stats.score,
       kills: stats.killsCount,
+      depth: stats.depth,
       // Ежедневный спуск виден и в общем run_end, и отдельной целью ниже.
       daily: stats.daily,
     });
@@ -3201,9 +3695,17 @@ export class GameScene extends Phaser.Scene {
     this.clearEnemyProjectiles();
 
     const stats = this.finishRun(true);
-    // После победы селектор в лагере сразу показывает новую локацию.
+    // После победы селектор в лагере сразу показывает новую локацию или
+    // следующую открытую ступень глубины этой локации.
     if (stats.newlyUnlockedLevel !== null) {
       this.selectedLevel = stats.newlyUnlockedLevel - 1;
+      this.selectedDepth = 0;
+    } else {
+      const maxDepth = this.profile.maxDepth[this.levelIndex] ?? 0;
+      this.selectedDepth = Math.min(
+        maxDepth,
+        Math.min(MAX_DEPTH, this.runDepth + 1)
+      );
     }
 
     drawVictoryScreen(
@@ -3254,6 +3756,7 @@ export class GameScene extends Phaser.Scene {
             duration: Math.round(this.survivalTime),
             score: this.score,
             kills: this.killsCount,
+            depth: this.runDepth,
             daily: this.runDaily !== null,
           });
           if (this.runDaily) {
@@ -3309,7 +3812,24 @@ export class GameScene extends Phaser.Scene {
 
     const flashMultiplier =
       this.flashTimer > 0 ? GAME_CONFIG.TORCH_FLASH.LIGHT_MULTIPLIER : 1;
-    baseRadius *= this.lightMultiplier * clearSight * flashMultiplier;
+
+    // «Натиск»: к концу испытания факел тускнеет, сжимая круг света.
+    let ritualLightMultiplier = 1;
+    if (this.ritual?.kind === 'SURVIVAL') {
+      const elapsed = Phaser.Math.Clamp(
+        1 - this.ritual.timeLeft / this.ritual.duration,
+        0,
+        1
+      );
+      ritualLightMultiplier = Phaser.Math.Linear(
+        RITUAL_VALUES.SURVIVAL_LIGHT_START_MULTIPLIER,
+        RITUAL_VALUES.SURVIVAL_LIGHT_END_MULTIPLIER,
+        elapsed
+      );
+    }
+
+    baseRadius *=
+      this.lightMultiplier * clearSight * flashMultiplier * ritualLightMultiplier;
 
     const drainRadius = this.getActiveDrainRadius();
     // Во время вспышки факел не даёт себя погасить.

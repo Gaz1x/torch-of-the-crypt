@@ -1,18 +1,20 @@
 // ============================================================================
 // МАСТЕРСТВО ЛОКАЦИИ
-// Победы в конкретной локации открывают местные перки. Эхо и улучшения
+// Глубина в конкретной локации открывает местные перки. Эхо и улучшения
 // остаются общими, а мастерство добавляет бонусы за верность одной локации:
 // прогресс не отбирают, но у каждого спуска появляется своя лестница.
 // ============================================================================
 
-/** Сколько побед нужно для каждой ступени мастерства. */
+import { clampDepth, MAX_DEPTH } from './depth';
+
+/** На какой открытой глубине локации включается ступень мастерства. */
 export const MASTERY_THRESHOLDS = {
   /** +1 к максимуму здоровья в этой локации. */
-  HP: 3,
+  HP: 1,
   /** +10% Эха за спуски здесь. */
-  ECHO: 6,
+  ECHO: 3,
   /** Случайный дар на старте спуска. */
-  BOON: 10,
+  BOON: MAX_DEPTH,
 } as const;
 
 export const MASTERY_VALUES = {
@@ -21,19 +23,20 @@ export const MASTERY_VALUES = {
 } as const;
 
 export interface MasteryPerks {
-  victories: number;
+  /** Самая глубокая открытая ступень локации. */
+  depth: number;
   /** Сколько ступеней открыто: 0 — ни одной, 3 — все. */
   tier: number;
   hpBonus: number;
   echoMultiplier: number;
   startingBoon: boolean;
-  /** Сколько побед осталось до следующей ступени; null — всё открыто. */
-  victoriesToNext: number | null;
+  /** Сколько ступеней глубины осталось до следующей; null — всё открыто. */
+  depthToNext: number | null;
 }
 
-/** Читает мастерство из числа побед в локации. */
-export function getMastery(victories: number): MasteryPerks {
-  const safe = Math.max(0, Math.floor(victories));
+/** Читает мастерство из открытой глубины локации. */
+export function getMastery(depth: number): MasteryPerks {
+  const safe = clampDepth(depth);
 
   const tier =
     safe >= MASTERY_THRESHOLDS.BOON
@@ -54,12 +57,12 @@ export function getMastery(victories: number): MasteryPerks {
           : null;
 
   return {
-    victories: safe,
+    depth: safe,
     tier,
     hpBonus: tier >= 1 ? MASTERY_VALUES.HP_BONUS : 0,
     echoMultiplier: tier >= 2 ? 1 + MASTERY_VALUES.ECHO_BONUS : 1,
     startingBoon: tier >= 3,
-    victoriesToNext: nextThreshold === null ? null : nextThreshold - safe,
+    depthToNext: nextThreshold === null ? null : nextThreshold - safe,
   };
 }
 

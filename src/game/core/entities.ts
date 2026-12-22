@@ -34,6 +34,8 @@ export interface EnemyEntity {
   contactCooldown: number;
   /** Оглушение от «Вспышки факела»: пока > 0, враг не двигается и не атакует. */
   stunTimer: number;
+  /** Пауза до следующего удара «Жгучего света», пока враг в круге света. */
+  searingTimer: number;
   state: EnemyState;
   stateTimer: number;
   chargeAngle: number;

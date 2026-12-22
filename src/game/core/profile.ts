@@ -15,6 +15,7 @@ import {
   type UpgradeLevels,
 } from './upgrades';
 import { getMastery } from './mastery';
+import { clampDepth, getDepthRewardMultiplier, MAX_DEPTH } from './depth';
 import { isTrialKey, TRIAL_ORDER, type TrialKey } from './trials';
 import { getLevelEchoMultiplier, LEVELS } from './waves';
 import { getDailyKey } from './daily';
@@ -80,6 +81,8 @@ export interface Profile {
   unlockedLevels: number;
   /** Рекорды по каждой локации, индекс совпадает с LEVELS. */
   levelStats: LevelStats[];
+  /** Самая глубокая открытая ступень по каждой локации (0–MAX_DEPTH). */
+  maxDepth: number[];
   /** Открытые достижения: награда только косметическая. */
   achievements: string[];
   /** Сколько раз был убит каждый враг и босс (ключи бестиария). */
@@ -120,6 +123,7 @@ export const DEFAULT_PROFILE: Profile = {
   activeTrials: [],
   unlockedLevels: 1,
   levelStats: LEVELS.map(() => ({ ...DEFAULT_LEVEL_STATS })),
+  maxDepth: LEVELS.map(() => 0),
   achievements: [],
   bestiary: {},
   appearance: DEFAULT_PALETTE_ID,
@@ -160,7 +164,7 @@ export function rankWeight(letter: RankLetter | null): number {
 /**
  * Эхо за спуск: очки / 2 + 20 за каждого убитого босса.
  * Победа приносит полную награду, смерть — половину (с округлением вниз).
- * Множитель складывается из улучшения «Щедрая тьма» и мастерства локации.
+ * Множитель складывается из локации, глубины, мастерства и особых режимов.
  */
 export function calculateEcho(
   score: number,
@@ -182,6 +186,8 @@ export interface RunSummary {
   rank: RankLetter;
   /** Индекс локации, в которой прошёл спуск. */
   levelIndex: number;
+  /** Выбранная ступень глубины (0 — обычный спуск, MAX_DEPTH — самая глубокая). */
+  depth: number;
   /** Сколько каких врагов убито за спуск: пополняет бестиарий. */
   killsByType?: Record<string, number>;
   /** Множитель Эха за особый режим (например, «Спуск дня»). */
@@ -193,7 +199,7 @@ export interface RunSummary {
 export interface RunReward {
   profile: Profile;
   echoGained: number;
-  /** Общий множитель Эха: «Щедрая тьма» × мастерство × локация. */
+  /** Общий множитель Эха: мастерство × локация × глубина × режим. */
   echoMultiplier: number;
   newBestScore: boolean;
   newBestTime: boolean;
@@ -202,13 +208,13 @@ export interface RunReward {
 
 /** Записывает результат забега в профиль и начисляет Эхо. */
 export function applyRun(profile: Profile, run: RunSummary): RunReward {
-  // «Щедрая тьма», мастерство и сама локация умножают добычу.
-  const bonuses = getUpgradeBonuses(profile.upgrades);
-  const levelVictories = profile.levelStats[run.levelIndex]?.victories ?? 0;
+  // Мастерство локации, сама локация, выбранная глубина и режим умножают добычу.
+  const depth = clampDepth(run.depth);
+  const currentDepth = profile.maxDepth[run.levelIndex] ?? 0;
   const echoMultiplier =
-    bonuses.echoMultiplier *
-    getMastery(levelVictories).echoMultiplier *
+    getMastery(currentDepth).echoMultiplier *
     getLevelEchoMultiplier(run.levelIndex) *
+    getDepthRewardMultiplier(depth) *
     (run.echoBonus ?? 1);
   const echoGained = calculateEcho(run.score, run.bossesKilled, run.victory, echoMultiplier);
   const newBestScore = run.score > profile.bestScore;
@@ -224,6 +230,13 @@ export function applyRun(profile: Profile, run: RunSummary): RunReward {
       bestTime: Math.max(stats.bestTime, run.survivalTime),
       bestRank: rankWeight(run.rank) > rankWeight(stats.bestRank) ? run.rank : stats.bestRank,
     };
+  });
+
+  // Победа на ступени открывает следующую глубину этой локации.
+  const nextMaxDepth = profile.maxDepth.map((unlocked, index) => {
+    if (index !== run.levelIndex) return unlocked;
+    if (!run.victory) return unlocked;
+    return Math.max(unlocked, Math.min(MAX_DEPTH, depth + 1));
   });
 
   // Бестиарий копится между спусками: убийства этого забега прибавляются.
@@ -268,6 +281,7 @@ export function applyRun(profile: Profile, run: RunSummary): RunReward {
         : profile.unlockedLevels
     ),
     levelStats: nextLevelStats,
+    maxDepth: nextMaxDepth,
     bestiary,
     daily,
   };
@@ -346,17 +360,20 @@ function sanitizeRank(value: unknown): RankLetter | null {
 
 function sanitizeUpgrades(raw: unknown, unlockedLevels: number): UpgradeLevels {
   const data = typeof raw === 'object' && raw !== null
-    ? (raw as Partial<Record<UpgradeKey | 'VITALITY', unknown>>)
+    ? (raw as Partial<Record<UpgradeKey | 'VITALITY' | 'FORTUNE', unknown>>)
     : {};
 
   const result: UpgradeLevels = { ...DEFAULT_UPGRADES };
   for (const key of Object.keys(DEFAULT_UPGRADES) as UpgradeKey[]) {
-    // Старое улучшение «Крепкая стража» (+HP) заменено на «Поток эфира»:
+    // Старое улучшение «Крепкая стража» (+HP) заменено на «Поток эфира»,
+    // а «Щедрая тьма» (множитель Эха) — на «Раскалённый уголёк» (+урон):
     // купленные уровни переносятся, чтобы прогресс не пропал.
     const rawLevel =
       key === 'MANA_REGEN'
         ? Math.max(toSafeInt(data.MANA_REGEN), toSafeInt(data.VITALITY))
-        : toSafeInt(data[key]);
+        : key === 'EMBER'
+          ? Math.max(toSafeInt(data.EMBER), toSafeInt(data.FORTUNE))
+          : toSafeInt(data[key]);
     result[key] = Math.min(getUpgradeMaxLevel(key, unlockedLevels), rawLevel);
   }
   return result;
@@ -391,6 +408,18 @@ function sanitizeLevelStats(raw: unknown): LevelStats[] {
       bestRank: sanitizeRank(stats.bestRank),
     };
   });
+}
+
+/**
+ * Глубина по локациям. В старых сохранениях её не было — тогда ступень
+ * восстанавливается по прежним победам, чтобы мастерство не сбросилось.
+ */
+function sanitizeMaxDepth(raw: unknown, levelStats: LevelStats[]): number[] {
+  if (!Array.isArray(raw)) {
+    return levelStats.map((stats) => Math.min(MAX_DEPTH, stats.victories));
+  }
+  const data = raw;
+  return LEVELS.map((_, index) => clampDepth(toSafeInt(data[index])));
 }
 
 function sanitizeAchievements(raw: unknown): string[] {
@@ -442,6 +471,7 @@ function emptyProfile(): Profile {
     upgrades: { ...DEFAULT_UPGRADES },
     activeTrials: [],
     levelStats: DEFAULT_PROFILE.levelStats.map((stats) => ({ ...stats })),
+    maxDepth: DEFAULT_PROFILE.maxDepth.map(() => 0),
     achievements: [],
     bestiary: {},
     daily: { key: getDailyKey(), used: false, bestScore: 0, bestRank: null },
@@ -456,6 +486,7 @@ function sanitizeProfile(raw: unknown): Profile {
     LEVELS.length,
     Math.max(1, toSafeInt(data.unlockedLevels, 1))
   );
+  const levelStats = sanitizeLevelStats(data.levelStats);
   return {
     version: PROFILE_VERSION,
     echo: toSafeInt(data.echo),
@@ -470,7 +501,8 @@ function sanitizeProfile(raw: unknown): Profile {
     upgrades: sanitizeUpgrades(data.upgrades, unlockedLevels),
     activeTrials: sanitizeTrials(data.activeTrials),
     unlockedLevels,
-    levelStats: sanitizeLevelStats(data.levelStats),
+    levelStats,
+    maxDepth: sanitizeMaxDepth(data.maxDepth, levelStats),
     achievements: sanitizeAchievements(data.achievements),
     bestiary: sanitizeBestiary(data.bestiary),
     appearance: sanitizeAppearance(data.appearance),

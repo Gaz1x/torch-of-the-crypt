@@ -9,7 +9,7 @@ export type UpgradeKey =
   | 'MANA_RESERVE'
   | 'BRIGHT_TORCH'
   | 'SWIFT_HAND'
-  | 'FORTUNE';
+  | 'EMBER';
 
 export interface UpgradeDefinition {
   key: UpgradeKey;
@@ -17,6 +17,9 @@ export interface UpgradeDefinition {
   description: string;
   /** Короткая строка «что даёт уровень» для карточки. */
   effect: string;
+  /** Особое свойство, которое открывается на 3 уровне улучшения. */
+  specialName?: string;
+  specialEffect?: string;
   maxLevel: number;
   /** Цена покупки очередного уровня: prices[0] — с 0 на 1 и т.д. */
   prices: number[];
@@ -24,13 +27,31 @@ export interface UpgradeDefinition {
 
 /** Сколько даёт один уровень каждого улучшения. */
 export const UPGRADE_VALUES = {
-  REGEN_PER_LEVEL: 0.1,
-  MANA_PER_LEVEL: 5,
-  LIGHT_PER_LEVEL: 0.02,
+  REGEN_PER_LEVEL: 0.15,
+  MANA_PER_LEVEL: 8,
+  LIGHT_PER_LEVEL: 0.03,
   /** Доля, на которую сокращается перезарядка выстрела. */
-  COOLDOWN_PER_LEVEL: 0.03,
-  /** Доля, на которую растёт Эхо за спуск. */
-  ECHO_PER_LEVEL: 0.04,
+  COOLDOWN_PER_LEVEL: 0.04,
+  /** Прибавка к урону снаряда за уровень «Раскалённого уголька». */
+  EMBER_DAMAGE_PER_LEVEL: 1,
+} as const;
+
+/** Числа особых свойств 3 уровня и порог их открытия. */
+export const UPGRADE_SPECIAL_VALUES = {
+  /** Уровень улучшения, на котором открывается особое свойство. */
+  LEVEL: 3,
+  /** «Эфирный шаг»: сколько секунд перезарядки рывка снимает кристалл маны. */
+  ETHEREAL_STEP_DASH_REFUND: 0.4,
+  /** «Эфирный щит»: порог маны, цена удара и перезарядка щита. */
+  ETHEREAL_SHIELD_MANA_THRESHOLD: 50,
+  ETHEREAL_SHIELD_MANA_COST: 35,
+  ETHEREAL_SHIELD_COOLDOWN: 7,
+  /** «Жгучий свет»: урон врагам в свете и интервал между ударами. */
+  SEARING_LIGHT_DAMAGE: 1,
+  SEARING_LIGHT_INTERVAL: 2,
+  /** «Двойная искра»: каждый N-й выстрел и угол второго снаряда. */
+  DOUBLE_SPARK_EVERY: 4,
+  DOUBLE_SPARK_ANGLE: 0.16,
 } as const;
 
 export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
@@ -39,6 +60,8 @@ export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
     name: 'ПОТОК ЭФИРА',
     description: 'Ровное пламя в груди стража возвращает эфир быстрее.',
     effect: `+${Math.round(UPGRADE_VALUES.REGEN_PER_LEVEL * 100)}% к восстановлению маны`,
+    specialName: 'ЭФИРНЫЙ ШАГ',
+    specialEffect: `Кристалл маны сокращает перезарядку рывка на ${UPGRADE_SPECIAL_VALUES.ETHEREAL_STEP_DASH_REFUND} с`,
     maxLevel: 4,
     // 4 базовых уровня + 1 за каждую новую локацию: к десятой их 13.
     prices: [60, 130, 240, 400, 560, 740, 940, 1150, 1350, 1550, 1750, 1950, 2150],
@@ -48,15 +71,19 @@ export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
     name: 'РЕЗЕРВ ЭФИРА',
     description: 'Запас эфира в дороге: больше маны уже на старте спуска.',
     effect: `+${UPGRADE_VALUES.MANA_PER_LEVEL} к стартовой мане`,
-    maxLevel: 6,
-    // 8 уровней × 5 = +40: старт упирается ровно в MAX_MANA, выше некуда.
-    prices: [40, 80, 140, 220, 340, 500, 700, 900],
+    specialName: 'ЭФИРНЫЙ ЩИТ',
+    specialEffect: `При ${UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_MANA_THRESHOLD} маны удар тратит ${UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_MANA_COST} маны и не снимает здоровье (раз в ${UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_COOLDOWN} с)`,
+    maxLevel: 5,
+    // 5 уровней × 8 = +40: старт упирается ровно в MAX_MANA (60 + 40 = 100).
+    prices: [40, 80, 140, 220, 340],
   },
   BRIGHT_TORCH: {
     key: 'BRIGHT_TORCH',
     name: 'ЯРКИЙ ФАКЕЛ',
     description: 'Плотнее промасленная ткань факела расширяет круг света в крипте.',
     effect: `+${Math.round(UPGRADE_VALUES.LIGHT_PER_LEVEL * 100)}% к радиусу света`,
+    specialName: 'ЖГУЧИЙ СВЕТ',
+    specialEffect: `Враги в свете получают ${UPGRADE_SPECIAL_VALUES.SEARING_LIGHT_DAMAGE} урон раз в ${UPGRADE_SPECIAL_VALUES.SEARING_LIGHT_INTERVAL} с`,
     maxLevel: 6,
     prices: [50, 100, 170, 270, 380, 520, 680, 850, 1000, 1150, 1300, 1450, 1600, 1750, 1900],
   },
@@ -65,14 +92,16 @@ export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
     name: 'БЫСТРАЯ РУКА',
     description: 'Страж перехватывает факел увереннее: искры срываются с посоха чаще.',
     effect: `−${Math.round(UPGRADE_VALUES.COOLDOWN_PER_LEVEL * 100)}% к перезарядке`,
+    specialName: 'ДВОЙНАЯ ИСКРА',
+    specialEffect: `Каждый ${UPGRADE_SPECIAL_VALUES.DOUBLE_SPARK_EVERY}-й выстрел выпускает второй снаряд`,
     maxLevel: 4,
     prices: [70, 160, 290, 470, 650, 830, 1020, 1200, 1380, 1550, 1720, 1890, 2050],
   },
-  FORTUNE: {
-    key: 'FORTUNE',
-    name: 'ЩЕДРАЯ ТЬМА',
-    description: 'Крипта отдаёт щедрее: каждый спуск приносит больше Эха.',
-    effect: `+${Math.round(UPGRADE_VALUES.ECHO_PER_LEVEL * 100)}% к Эху за спуск`,
+  EMBER: {
+    key: 'EMBER',
+    name: 'РАСКАЛЁННЫЙ УГОЛЁК',
+    description: 'Уголёк в посохе тлеет жарче: каждая искра бьёт больнее.',
+    effect: `+${UPGRADE_VALUES.EMBER_DAMAGE_PER_LEVEL} к урону снаряда`,
     maxLevel: 4,
     prices: [60, 140, 260, 430, 600, 780, 970, 1150, 1330, 1500, 1670, 1840, 2000],
   },
@@ -80,15 +109,15 @@ export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
 
 /**
  * Сколько дополнительных уровней открывает каждая новая локация.
- * «Резерв эфира» тоже растёт, но упирается в MAX_MANA: выше 8 уровней
- * стартовая мана всё равно не поднимется.
+ * «Резерв эфира» не растёт: пяти уровней уже достаточно, чтобы упереться
+ * в потолок стартовой маны, и лишних «мёртвых» уровней нет.
  */
 export const UPGRADE_LOCATION_GROWTH: Record<UpgradeKey, number> = {
   MANA_REGEN: 1,
-  MANA_RESERVE: 1,
+  MANA_RESERVE: 0,
   BRIGHT_TORCH: 1,
   SWIFT_HAND: 1,
-  FORTUNE: 1,
+  EMBER: 1,
 };
 
 /** Порядок карточек в окне улучшений. */
@@ -97,7 +126,7 @@ export const UPGRADE_ORDER: UpgradeKey[] = [
   'MANA_RESERVE',
   'BRIGHT_TORCH',
   'SWIFT_HAND',
-  'FORTUNE',
+  'EMBER',
 ];
 
 export type UpgradeLevels = Record<UpgradeKey, number>;
@@ -107,7 +136,7 @@ export const DEFAULT_UPGRADES: UpgradeLevels = {
   MANA_RESERVE: 0,
   BRIGHT_TORCH: 0,
   SWIFT_HAND: 0,
-  FORTUNE: 0,
+  EMBER: 0,
 };
 
 export interface UpgradeBonuses {
@@ -118,8 +147,13 @@ export interface UpgradeBonuses {
   lightMultiplier: number;
   /** Множитель перезарядки: меньше 1 — стреляем чаще. */
   cooldownMultiplier: number;
-  /** Множитель Эха за спуск. */
-  echoMultiplier: number;
+  /** Прибавка к урону каждого снаряда от «Раскалённого уголька». */
+  emberDamage: number;
+  /** Особые свойства, открывающиеся на 3 уровне улучшения. */
+  etherealStep: boolean;
+  etherealShield: boolean;
+  searingLight: boolean;
+  doubleSpark: boolean;
 }
 
 export function getUpgradeBonuses(levels: UpgradeLevels): UpgradeBonuses {
@@ -132,7 +166,11 @@ export function getUpgradeBonuses(levels: UpgradeLevels): UpgradeBonuses {
       0.5,
       1 - levels.SWIFT_HAND * UPGRADE_VALUES.COOLDOWN_PER_LEVEL
     ),
-    echoMultiplier: 1 + levels.FORTUNE * UPGRADE_VALUES.ECHO_PER_LEVEL,
+    emberDamage: levels.EMBER * UPGRADE_VALUES.EMBER_DAMAGE_PER_LEVEL,
+    etherealStep: levels.MANA_REGEN >= UPGRADE_SPECIAL_VALUES.LEVEL,
+    etherealShield: levels.MANA_RESERVE >= UPGRADE_SPECIAL_VALUES.LEVEL,
+    searingLight: levels.BRIGHT_TORCH >= UPGRADE_SPECIAL_VALUES.LEVEL,
+    doubleSpark: levels.SWIFT_HAND >= UPGRADE_SPECIAL_VALUES.LEVEL,
   };
 }
 

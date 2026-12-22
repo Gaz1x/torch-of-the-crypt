@@ -56,6 +56,8 @@ export interface HudStats {
   flashCharge: number;
   /** Остаток перезарядки рывка в секундах: 0 — рывок готов. */
   dashCooldown: number;
+  /** Цель ритуала последней волны этажа: null — обычная волна. */
+  ritual: { name: string; progress: string; ratio: number | null } | null;
   boss: BossHudStats | null;
   /** Время кадра в секундах — для плавного «призрачного» урона босса. */
   dt: number;
@@ -129,6 +131,12 @@ export interface HudParts {
   dashArc: Phaser.GameObjects.Graphics;
   dashGlow: Phaser.GameObjects.Arc;
   dashIcon: Phaser.GameObjects.Container;
+  /** Строка цели ритуала под центральной панелью. */
+  ritualContainer: Phaser.GameObjects.Container;
+  ritualNameText: Phaser.GameObjects.Text;
+  ritualProgressText: Phaser.GameObjects.Text;
+  ritualBarBg: Phaser.GameObjects.Rectangle;
+  ritualBarFill: Phaser.GameObjects.Rectangle;
   bossBarContainer: Phaser.GameObjects.Container;
   bossBarFill: Phaser.GameObjects.Rectangle;
   bossBarGhost: Phaser.GameObjects.Rectangle;
@@ -631,6 +639,42 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     dashHit,
   ]);
 
+  // ------------------------------------------------------------ ЦЕЛЬ РИТУАЛА
+  // Полоса живёт под центральной панелью, в зазоре между «Стражом» и
+  // «Хроникой». На боссовой волне её место занимает полоса босса.
+  const ritualContainer = scene.add.container(640, 118).setVisible(false);
+  const ritualBg = scene.add
+    .rectangle(0, 0, 360, 36, 0x05070c, 0.84)
+    .setStrokeStyle(1.5, UI_COLORS.emberBright, 0.7);
+  const ritualNameText = scene.add.text(-164, -11, '', {
+    fontFamily: UI_FONT.body,
+    fontSize: font(10),
+    fontStyle: 'bold',
+    color: '#fbbf24',
+    letterSpacing: 1.5,
+  });
+  const ritualProgressText = scene.add.text(164, -11, '', {
+    fontFamily: UI_FONT.mono,
+    fontSize: font(10),
+    fontStyle: 'bold',
+    color: '#e8eef7',
+  }).setOrigin(1, 0);
+  const ritualBarBg = scene.add
+    .rectangle(-160, 9, 320, 6, 0x1e293b, 0.95)
+    .setOrigin(0, 0.5);
+  const ritualBarFill = scene.add
+    .rectangle(-160, 9, 320, 4, UI_COLORS.emberBright)
+    .setOrigin(0, 0.5);
+
+  ritualContainer.add([
+    ritualBg,
+    ritualNameText,
+    ritualProgressText,
+    ritualBarBg,
+    ritualBarFill,
+  ]);
+  container.add(ritualContainer);
+
   // ------------------------------------------------------------ ПОЛОСА БОССА
   const bossBarContainer = scene.add.container(640, 106).setVisible(false);
 
@@ -721,6 +765,11 @@ export function createHud(scene: Phaser.Scene, options: HudOptions = {}): HudPar
     dashArc,
     dashGlow,
     dashIcon,
+    ritualContainer,
+    ritualNameText,
+    ritualProgressText,
+    ritualBarBg,
+    ritualBarFill,
     bossBarContainer,
     bossBarFill,
     bossBarGhost,
@@ -865,6 +914,21 @@ export function updateHud(parts: HudParts, stats: HudStats): void {
 
   parts.dashGlow.setFillStyle(dashColor, dashReady ? 0.26 : 0.08);
   parts.dashIcon.setAlpha(dashReady ? 1 : 0.55);
+
+  // --- Цель ритуала ---
+  if (stats.ritual) {
+    parts.ritualContainer.setVisible(true);
+    setTextIfChanged(parts.ritualNameText, `РИТУАЛ · ${stats.ritual.name}`);
+    setTextIfChanged(parts.ritualProgressText, stats.ritual.progress);
+    const hasRatio = stats.ritual.ratio !== null;
+    parts.ritualBarBg.setVisible(hasRatio);
+    parts.ritualBarFill.setVisible(hasRatio);
+    if (stats.ritual.ratio !== null) {
+      parts.ritualBarFill.scaleX = Phaser.Math.Clamp(stats.ritual.ratio, 0, 1);
+    }
+  } else {
+    parts.ritualContainer.setVisible(false);
+  }
 
   // --- Босс ---
   if (stats.boss) {

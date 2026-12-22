@@ -19,10 +19,12 @@ import {
   getUpgradeCost,
   getUpgradeMaxLevel,
   UPGRADE_ORDER,
+  UPGRADE_SPECIAL_VALUES,
   UPGRADES,
   type UpgradeKey,
 } from '../core/upgrades';
 import { getMastery, MASTERY_STEPS } from '../core/mastery';
+import { getDepthEffects, MAX_DEPTH } from '../core/depth';
 import { ACHIEVEMENTS, countUnlocked, getAchievement } from '../core/achievements';
 import {
   getNextPalette,
@@ -189,9 +191,10 @@ function createChevron(scene: Phaser.Scene, direction: number): Phaser.GameObjec
 function createLevelArrow(
   scene: Phaser.Scene,
   direction: number,
-  onClick: () => void
+  onClick: () => void,
+  offset = 140
 ): { container: Phaser.GameObjects.Container; hit: Phaser.GameObjects.Rectangle } {
-  const container = scene.add.container(direction * 140, 0);
+  const container = scene.add.container(direction * offset, 0);
   const chevron = createChevron(scene, direction).setAlpha(0.7);
   const hit = scene.add
     .rectangle(0, 0, 40, 30, 0x000000, 0)
@@ -254,6 +257,8 @@ export interface GameOverStats {
   wavesTotal: number;
   /** Номер этажа, на котором закончился спуск (1–3). */
   floor: number;
+  /** Глубина спуска (0 — обычная, до 5). */
+  depth: number;
   bossesKilled: number;
   hp: number;
   maxHp: number;
@@ -285,6 +290,11 @@ export interface LevelSelectState {
   /** Названия всех локаций по порядку. */
   levels: string[];
   onChange: (index: number) => void;
+  /** Выбранная глубина спуска в текущей локации. */
+  depth: number;
+  /** Максимально открытая глубина по каждой локации. */
+  maxDepths: number[];
+  onDepthChange: (depth: number) => void;
 }
 
 /** Выбор класса стража перед спуском: живёт в GameScene, экран только рисует. */
@@ -473,13 +483,13 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
   addRow(
     'СПУСК И ДАРЫ',
     'Три этажа по три волны, затем босс локации\n' +
-      'Между волнами +1 HP и +25 маны\n' +
-      'После этажа — один из трёх даров\n' +
-      'Победа — ранг A, каждое испытание +1 ступень',
+      'Последняя волна этажа — ритуал\n' +
+      'Глубина 0–5: крепче тени, больше Эха\n' +
+      'После этажа — один из трёх даров',
     'ЭХО, ЛАГЕРЬ И ПРОГРЕСС',
     'Эхо = (очки / 2 + 20 за босса) × множители\n' +
       'Победа — полностью, смерть — половина\n' +
-      'Множители: локация, мастерство, «Щедрая тьма», «Спуск дня»\n' +
+      'Множители: локация, глубина, мастерство, «Спуск дня»\n' +
       '5 улучшений · 24 достижения · 27 записей · ранги A–SSS+'
   );
 
@@ -754,6 +764,7 @@ interface UpgradeCardRef {
   container: Phaser.GameObjects.Container;
   baseY: number;
   levelText: Phaser.GameObjects.Text;
+  specialText: Phaser.GameObjects.Text | null;
   buyButton: ReturnType<typeof createButton>;
 }
 
@@ -806,7 +817,7 @@ function createUpgradesModal(
     MANA_RESERVE: 'crystal',
     BRIGHT_TORCH: 'flame',
     SWIFT_HAND: 'bolt',
-    FORTUNE: 'star',
+    EMBER: 'star',
   };
 
   const cards: UpgradeCardRef[] = UPGRADE_ORDER.map((key, index) => {
@@ -828,20 +839,37 @@ function createUpgradesModal(
       letterSpacing: 1,
     });
 
-    const description = scene.add.text(296, 28, definition.description, {
+    const description = scene.add.text(296, 25, definition.description, {
       fontFamily: UI_FONT.body,
       fontSize: '11px',
       color: '#c3cedd',
       lineSpacing: 2,
-      wordWrap: { width: 430 },
+      wordWrap: { width: 620 },
     });
 
-    const effect = scene.add.text(296, 58, definition.effect, {
+    const effect = scene.add.text(296, 43, definition.effect, {
       fontFamily: UI_FONT.body,
       fontSize: '11px',
       fontStyle: 'bold',
       color: '#7dd3fc',
     });
+
+    // Особое свойство 3 уровня: серым до открытия, янтарным после.
+    const specialText =
+      definition.specialName && definition.specialEffect
+        ? scene.add.text(
+            296,
+            61,
+            `${definition.specialName} · ${definition.specialEffect}`,
+            {
+              fontFamily: UI_FONT.body,
+              fontSize: '10px',
+              fontStyle: 'bold',
+              color: '#64748b',
+              wordWrap: { width: 620 },
+            }
+          )
+        : null;
 
     const levelText = scene.add.text(1040, 8, '', {
       fontFamily: UI_FONT.body,
@@ -865,12 +893,20 @@ function createUpgradesModal(
       name,
       description,
       effect,
+      ...(specialText ? [specialText] : []),
       levelText,
       buyButton.container,
     ]);
     modal.add(cardContainer);
 
-    return { key, container: cardContainer, baseY: y, levelText, buyButton };
+    return {
+      key,
+      container: cardContainer,
+      baseY: y,
+      levelText,
+      specialText,
+      buyButton,
+    };
   });
 
   const refresh = (): void => {
@@ -883,6 +919,11 @@ function createUpgradesModal(
       card.levelText.setText(
         `УРОВЕНЬ ${level} / ${getUpgradeMaxLevel(card.key, profile.unlockedLevels)}`
       );
+      if (card.specialText) {
+        const unlocked = level >= UPGRADE_SPECIAL_VALUES.LEVEL;
+        card.specialText.setColor(unlocked ? '#fbbf24' : '#64748b');
+        card.specialText.setAlpha(unlocked ? 1 : 0.75);
+      }
 
       if (cost === null) {
         card.buyButton.label.setText('МАКСИМУМ');
@@ -1577,7 +1618,7 @@ function createGuardBookModal(
   const masteryHeader = scene.add.text(
     206,
     182,
-    'ПОБЕДЫ В ЛОКАЦИИ ОТКРЫВАЮТ ЕЁ ПЕРКИ',
+    'ГЛУБИНА ЛОКАЦИИ ОТКРЫВАЕТ ЕЁ ПЕРКИ',
     {
       fontFamily: UI_FONT.body,
       fontSize: '10px',
@@ -1660,19 +1701,19 @@ function createGuardBookModal(
   const refreshMastery = (): void => {
     const profile = controller.getProfile();
     masteryRows.forEach((row, index) => {
-      const victories = profile.levelStats[index]?.victories ?? 0;
-      const mastery = getMastery(victories);
-      row.wins.setText(`ПОБЕД: ${victories} · СТУПЕНЬ ${mastery.tier}/3`);
+      const depth = profile.maxDepth[index] ?? 0;
+      const mastery = getMastery(depth);
+      row.wins.setText(`ГЛУБИНА ${depth} / ${MAX_DEPTH} · СТУПЕНЬ ${mastery.tier}/3`);
       row.wins.setColor(mastery.tier > 0 ? '#f0c674' : '#7c8ba1');
 
       for (const step of row.steps) {
-        const done = victories >= step.step.threshold;
+        const done = depth >= step.step.threshold;
         step.stepTitle.setColor(done ? '#f0c674' : '#7c8ba1');
         step.effect.setColor(done ? '#c3cedd' : '#64748b');
         step.bg.setFillStyle(done ? 0x1a2438 : 0x0f1626, done ? 0.95 : 0.92);
         step.bg.setStrokeStyle(1, done ? UI_COLORS.brass : UI_COLORS.panelLine, done ? 0.9 : 0.6);
         step.progress.setText(
-          done ? 'ОТКРЫТО' : `${Math.min(victories, step.step.threshold)} / ${step.step.threshold}`
+          done ? 'ОТКРЫТО' : `${Math.min(depth, step.step.threshold)} / ${step.step.threshold}`
         );
         step.progress.setColor(done ? '#f0c674' : '#64748b');
       }
@@ -2246,6 +2287,90 @@ export function drawStartScreen(
   }
   refreshClasses();
 
+  // ------------------------------------------------------- ГЛУБИНА СПУСКА
+  // Лестница 0–MAX_DEPTH под карточками класса: стрелки листают только
+  // открытые ступени выбранной локации.
+  let selectedLevel = Phaser.Math.Clamp(levelSelect.index, 0, Math.max(0, levelSelect.levels.length - 1));
+
+  const depthLabel = scene.add.text(70, 430, 'ГЛУБИНА СПУСКА', {
+    fontFamily: UI_FONT.body,
+    fontSize: '10px',
+    fontStyle: 'bold',
+    color: '#a8844c',
+    letterSpacing: 3,
+  });
+
+  let selectedDepth = Phaser.Math.Clamp(
+    levelSelect.depth,
+    0,
+    levelSelect.maxDepths[levelSelect.index] ?? 0
+  );
+
+  const depthStrip = scene.add.container(274, 468);
+  const depthStripBg = scene.add
+    .rectangle(0, 0, 408, 48, 0x0f1626, 0.96)
+    .setStrokeStyle(2, UI_COLORS.brass, 0.95);
+  const depthStripHighlight = scene.add.rectangle(0, -21, 400, 2, 0xffffff, 0.08);
+  const depthTitle = scene.add.text(0, -11, '', {
+    fontFamily: UI_FONT.body,
+    fontSize: '11px',
+    fontStyle: 'bold',
+    color: '#f0c674',
+    letterSpacing: 1,
+  }).setOrigin(0.5);
+  const depthDetail = scene.add.text(0, 9, '', {
+    fontFamily: UI_FONT.mono,
+    fontSize: '8px',
+    fontStyle: 'bold',
+    color: '#94a3b8',
+  }).setOrigin(0.5);
+
+  function renderDepth(): void {
+    const max = levelSelect.maxDepths[selectedLevel] ?? 0;
+    selectedDepth = Phaser.Math.Clamp(selectedDepth, 0, max);
+    const effects = getDepthEffects(selectedDepth);
+    if (selectedDepth === 0) {
+      depthTitle.setText('ГЛУБИНА 0 · ОБЫЧНЫЙ СПУСК');
+      depthDetail.setText(
+        max > 0
+          ? `ОТКРЫТО ДО ГЛУБИНЫ ${max} · НАГРАДА ×1.00`
+          : 'СЛЕДУЮЩАЯ ГЛУБИНА ОТКРОЕТСЯ ПОБЕДОЙ'
+      );
+    } else {
+      depthTitle.setText(`ГЛУБИНА ${selectedDepth} / ${MAX_DEPTH}`);
+      const hp = Math.round((effects.hpMultiplier - 1) * 100);
+      const speed = Math.round((effects.enemySpeedMultiplier - 1) * 100);
+      const heal = effects.healBetweenWaves ? '' : ' · БЕЗ ЛЕЧЕНИЯ';
+      depthDetail.setText(
+        `ТЕНИ +${hp}% HP · +${speed}% СКОРОСТИ · ЭХО ×${effects.rewardMultiplier.toFixed(2)}${heal}`
+      );
+    }
+    depthDetail.setColor(selectedDepth > 0 ? '#7dd3fc' : '#94a3b8');
+    const hasChoice = max > 0;
+    depthPrev.container.setAlpha(hasChoice ? 1 : 0.25);
+    depthNext.container.setAlpha(hasChoice ? 1 : 0.25);
+  }
+
+  function cycleDepth(direction: number): void {
+    const max = levelSelect.maxDepths[selectedLevel] ?? 0;
+    if (max <= 0) return;
+    selectedDepth = (selectedDepth + direction + max + 1) % (max + 1);
+    levelSelect.onDepthChange(selectedDepth);
+    renderDepth();
+  }
+
+  const depthPrev = createLevelArrow(scene, -1, () => cycleDepth(-1), 180);
+  const depthNext = createLevelArrow(scene, 1, () => cycleDepth(1), 180);
+  depthStrip.add([
+    depthStripBg,
+    depthStripHighlight,
+    depthTitle,
+    depthDetail,
+    depthPrev.container,
+    depthNext.container,
+  ]);
+  renderDepth();
+
   // ------------------------------------------------------- КНОПКИ СПРАВА
   const menuX = 1000;
   const menuTitle = scene.add.text(menuX, 152, 'ЛАГЕРЬ СТРАЖА', {
@@ -2266,8 +2391,6 @@ export function drawStartScreen(
 
   // Локация: сегментная полоска во всю ширину колонки. Стрелки — сегменты
   // по краям, между ними подпись выбранной локации.
-  let selectedLevel = Phaser.Math.Clamp(levelSelect.index, 0, Math.max(0, levelSelect.levels.length - 1));
-
   const levelStrip = scene.add.container(menuX, 180);
   const levelStripBg = scene.add
     .rectangle(0, 0, 320, 30, 0x0f1626, 0.96)
@@ -2299,7 +2422,13 @@ export function drawStartScreen(
     const count = Math.max(1, levelSelect.levels.length);
     selectedLevel = (selectedLevel + direction + count) % count;
     levelSelect.onChange(selectedLevel);
+    const maxDepth = levelSelect.maxDepths[selectedLevel] ?? 0;
+    if (selectedDepth > maxDepth) {
+      selectedDepth = maxDepth;
+      levelSelect.onDepthChange(selectedDepth);
+    }
     renderLevel();
+    renderDepth();
     refreshStats();
   };
 
@@ -2554,7 +2683,7 @@ export function drawStartScreen(
     const profile = profileController.getProfile();
     const levelStats = profile.levelStats[selectedLevel] ?? profile.levelStats[0];
     const roman = LEVEL_ROMAN[selectedLevel] ?? `${selectedLevel + 1}`;
-    const mastery = getMastery(levelStats.victories);
+    const mastery = getMastery(profile.maxDepth[selectedLevel] ?? 0);
 
     statsHeader.setText(`ХРОНИКА · ЛОКАЦИЯ ${roman}`);
     echoValue.setText(formatNumber(profile.echo));
@@ -2584,12 +2713,12 @@ export function drawStartScreen(
       );
     });
     masteryValue.setText(`${mastery.tier}/${MASTERY_STEPS.length}`);
-    if (mastery.victoriesToNext === null) {
+    if (mastery.depthToNext === null) {
       masteryHint.setText('ВСЕ СТУПЕНИ ОТКРЫТЫ');
     } else {
       const nextStep =
         MASTERY_STEPS[Math.min(mastery.tier, MASTERY_STEPS.length - 1)];
-      masteryHint.setText(`«${nextStep.title}» · ещё ${mastery.victoriesToNext}`);
+      masteryHint.setText(`«${nextStep.title}» · ещё ${mastery.depthToNext} ур. глубины`);
     }
   };
   refreshStats();
@@ -2604,6 +2733,8 @@ export function drawStartScreen(
     lore,
     sloganText,
     classLabel,
+    depthLabel,
+    depthStrip,
     menuTitle,
     levelStrip,
     startButton.container,
@@ -3245,12 +3376,13 @@ function drawResultScreen(
   ).setOrigin(0.5);
 
   const echoPrefix = stats.daily ? 'СПУСК ДНЯ · ' : '';
+  const depthPrefix = stats.depth > 0 ? `ГЛУБИНА ${stats.depth} · ` : '';
   const echoText = scene.add.text(
     0,
     162,
     stats.echoMultiplier > 1
-      ? `${echoPrefix}+${stats.echoGained} ЭХА · ×${stats.echoMultiplier.toFixed(2)} · ВСЕГО ${stats.echoTotal}`
-      : `${echoPrefix}+${stats.echoGained} ЭХА · ВСЕГО ${stats.echoTotal}`,
+      ? `${echoPrefix}${depthPrefix}+${stats.echoGained} ЭХА · ×${stats.echoMultiplier.toFixed(2)} · ВСЕГО ${stats.echoTotal}`
+      : `${echoPrefix}${depthPrefix}+${stats.echoGained} ЭХА · ВСЕГО ${stats.echoTotal}`,
     {
       fontFamily: UI_FONT.body,
       fontSize: '13px',

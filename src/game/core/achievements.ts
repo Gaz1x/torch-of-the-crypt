@@ -52,7 +52,7 @@ function rankAtLeast(letter: RankLetter | null, target: RankLetter): boolean {
 }
 
 function anyMasteryTier(profile: Profile, tier: number): boolean {
-  return profile.levelStats.some((stats) => getMastery(stats.victories).tier >= tier);
+  return profile.maxDepth.some((depth) => getMastery(depth).tier >= tier);
 }
 
 function allUpgradesMaxed(profile: Profile): boolean {
@@ -162,19 +162,19 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
   {
     id: 'MASTERY_1',
     name: 'ЗНАКОМЫЙ СВЕТ',
-    description: 'Победить 3 раза в одной локации.',
+    description: 'Спуститься на глубину I в любой локации.',
     check: (profile) => anyMasteryTier(profile, 1),
   },
   {
     id: 'MASTERY_2',
     name: 'ХОЗЯИН ГЛУБИН',
-    description: 'Победить 6 раз в одной локации.',
+    description: 'Спуститься на глубину III в любой локации.',
     check: (profile) => anyMasteryTier(profile, 2),
   },
   {
     id: 'MASTERY_3',
     name: 'СВОЙ В КРИПТЕ',
-    description: 'Победить 10 раз в одной локации.',
+    description: 'Спуститься на глубину V в любой локации.',
     check: (profile) => anyMasteryTier(profile, 3),
   },
   {

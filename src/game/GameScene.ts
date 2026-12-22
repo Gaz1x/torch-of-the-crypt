@@ -2902,7 +2902,7 @@ export class GameScene extends Phaser.Scene {
       daily: this.runDaily !== null,
       echoBonus: this.runDaily?.echoBonus,
     });
-    // Дальше это обычный забег: «Ещё раз» не должен повторять ежедневный.
+    // Дальше это обычный забег: кнопка на итогах не должна повторять ежедневный.
     this.runDaily = null;
 
     this.profile = reward.profile;

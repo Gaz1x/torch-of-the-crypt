@@ -482,30 +482,30 @@ function buildWaveCard(scene: Phaser.Scene, spec: NoticeSpec): Phaser.GameObject
 
 function buildPhaseCard(scene: Phaser.Scene, spec: NoticeSpec): Phaser.GameObjects.Container {
   const container = scene.add
-    .container(GAME_CONFIG.WORLD.WIDTH / 2, 178)
+    .container(GAME_CONFIG.WORLD.WIDTH / 2, 156)
     .setDepth(UI_DEPTH.notice);
 
-  const panel = createPanel(scene, -250, -46, 500, 92, spec.accent);
+  const panel = createPanel(scene, -190, -32, 380, 64, spec.accent);
   container.add(panel);
 
-  const medallion = createMedallion(scene, -202, 0, 28, spec.accent);
-  const icon = createIcon(scene, -202, 0, 'torch', 34, spec.accent);
+  const medallion = createMedallion(scene, -154, 0, 20, spec.accent);
+  const icon = createIcon(scene, -154, 0, 'torch', 24, spec.accent);
   container.add([medallion, icon]);
 
-  const title = scene.add.text(-158, -30, spec.title, {
+  const title = scene.add.text(-120, -21, spec.title, {
     fontFamily: UI_FONT.display,
-    fontSize: '18px',
+    fontSize: '15px',
     fontStyle: 'bold',
     color: spec.accent === UI_COLORS.bloodBright ? '#fca5a5' : '#f0c674',
     letterSpacing: 1,
   });
 
-  const detail = scene.add.text(-158, -3, spec.detail, {
+  const detail = scene.add.text(-120, 2, spec.detail, {
     fontFamily: UI_FONT.body,
-    fontSize: '11px',
+    fontSize: '10px',
     color: '#c3cedd',
-    lineSpacing: 3,
-    wordWrap: { width: 380 },
+    lineSpacing: 2,
+    wordWrap: { width: 296 },
   });
 
   container.add([title, detail]);
@@ -644,7 +644,7 @@ export function showPhaseNotice(
     badge: 'ФАКЕЛ',
     detail: notice.body,
     accent,
-    duration: 2600,
+    duration: 2200,
     phase,
   });
 }

@@ -3345,7 +3345,7 @@ export function drawVictoryScreen(
     title: 'КРИПТА ОЧИЩЕНА',
     accent: style.accent,
     accentHex: style.hex,
-    primaryLabel: 'ЕЩЁ РАЗ',
+    primaryLabel: stats.newlyUnlockedLevel !== null ? 'ПРОДОЛЖИТЬ' : 'ЕЩЁ РАЗ',
     primaryTextColor: '#1a1205',
     onRetry,
     onBackToMenu,

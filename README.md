@@ -249,7 +249,7 @@ npm run preview
 | `floor_reached` | первый заход на этаж II или III | `floor` 2–3, `location`, `attempt` |
 | `boss_reached` | вышла боссовая волна | `location`, `attempt` |
 | `run_end` | смерть, победа или выход в лагерь | `result`, `location`, `attempt`, `max_floor`, `max_wave`, `duration`, `score`, `kills`, `daily` |
-| `retry_click` | нажали «ЕЩЁ РАЗ» | `after` (`death`/`victory`), `location` |
+| `retry_click` | нажали «Ещё раз» после поражения или «Продолжить» после победы | `after` (`death`/`victory`), `location` |
 | `upgrades_opened` | открыли «Улучшения» | `echo` |
 | `upgrade_buy` | купили улучшение | `key`, `level`, `cost`, `echo_left` |
 | `boon_offer` | показали «Дары этажа» | `floor`, `cards`, `attempt` |

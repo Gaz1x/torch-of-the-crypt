@@ -44,7 +44,7 @@ export const PHASES: Record<PhaseKey, PhaseDefinition> = {
     playerSpeedFactor: 1,
     notice: {
       title: 'СВЕТ ВОЗВРАЩАЕТСЯ',
-      body: 'Враги снова замедлены в круге света · Факел горит ярко',
+      body: 'Враги снова замедлены · факел горит ярко',
       color: '#fbbf24',
     },
   },
@@ -54,7 +54,7 @@ export const PHASES: Record<PhaseKey, PhaseDefinition> = {
     playerSpeedFactor: 0.85,
     notice: {
       title: 'ФАКЕЛ ГАСНЕТ',
-      body: `Свет сузился, движение медленнее · Набери ${PHASE_SCORING.DARK_SCORE} очков, чтобы вернуть пламя`,
+      body: `Свет сужен, шаг медленнее · верни пламя: ${PHASE_SCORING.DARK_SCORE} очков`,
       color: '#ef4444',
     },
   },

@@ -13,7 +13,8 @@ export type UpgradeKey =
   | 'SWIFT_HAND'
   | 'EMBER'
   | 'DASH'
-  | 'FLEET';
+  | 'FLEET'
+  | 'RESILIENCE';
 
 export interface UpgradeDefinition {
   key: UpgradeKey;
@@ -44,6 +45,8 @@ export const UPGRADE_VALUES = {
   DASH_COOLDOWN_FLOOR: 0.75,
   /** Прибавка к скорости передвижения за уровень «Лёгких ног». */
   MOVE_SPEED_PER_LEVEL: 0.03,
+  /** Прибавка к неуязвимости после удара за уровень «Стойкости». */
+  INVULN_PER_LEVEL: 0.1,
 } as const;
 
 /** Числа особых свойств 3 уровня и порог их открытия. */
@@ -70,6 +73,9 @@ export const UPGRADE_SPECIAL_VALUES = {
   TARAN_KNOCKBACK: 44,
   /** «Фантом»: насколько дольше рывок даёт неуязвимость. */
   PHANTOM_INVULN_BONUS: 0.2,
+  /** «Отпор»: радиус и сила отбрасывания врагов после удара по стражу. */
+  RETALIATION_RADIUS: 120,
+  RETALIATION_KNOCKBACK: 60,
 } as const;
 
 export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
@@ -146,6 +152,17 @@ export const UPGRADES: Record<UpgradeKey, UpgradeDefinition> = {
     // Четыре уровня без роста за локации: +12% скорости — уже заметно.
     prices: [60, 130, 240, 400],
   },
+  RESILIENCE: {
+    key: 'RESILIENCE',
+    name: 'СТОЙКОСТЬ',
+    description: 'Страж держит удар твёрже: после раны у него больше времени на ответ.',
+    effect: `+${UPGRADE_VALUES.INVULN_PER_LEVEL} с к неуязвимости после удара`,
+    specialName: 'ОТПОР',
+    specialEffect: `Удар по стражу отбрасывает врагов в радиусе ${UPGRADE_SPECIAL_VALUES.RETALIATION_RADIUS} px`,
+    maxLevel: 4,
+    // Четыре уровня без роста за локации: лишние секунды неуязвимости не копятся.
+    prices: [60, 130, 240, 400],
+  },
 };
 
 /**
@@ -161,17 +178,22 @@ export const UPGRADE_LOCATION_GROWTH: Record<UpgradeKey, number> = {
   EMBER: 1,
   DASH: 1,
   FLEET: 0,
+  RESILIENCE: 0,
 };
 
-/** Порядок карточек в окне улучшений. */
+/**
+ * Порядок карточек в окне улучшений: пары по смыслу, ровно 2×4 —
+ * эфир, стрельба, движение и выживание.
+ */
 export const UPGRADE_ORDER: UpgradeKey[] = [
   'MANA_REGEN',
   'MANA_RESERVE',
-  'BRIGHT_TORCH',
   'SWIFT_HAND',
   'EMBER',
   'DASH',
   'FLEET',
+  'BRIGHT_TORCH',
+  'RESILIENCE',
 ];
 
 export type UpgradeLevels = Record<UpgradeKey, number>;
@@ -184,6 +206,7 @@ export const DEFAULT_UPGRADES: UpgradeLevels = {
   EMBER: 0,
   DASH: 0,
   FLEET: 0,
+  RESILIENCE: 0,
 };
 
 export interface UpgradeBonuses {
@@ -200,6 +223,8 @@ export interface UpgradeBonuses {
   dashCooldownReduction: number;
   /** Множитель скорости передвижения от «Лёгких ног»: 1 — без улучшений. */
   moveSpeedMultiplier: number;
+  /** Прибавка к неуязвимости после удара от «Стойкости», в секундах. */
+  invulnBonus: number;
   /** Особые свойства, открывающиеся на 3 уровне улучшения. */
   etherealStep: boolean;
   etherealShield: boolean;
@@ -208,6 +233,7 @@ export interface UpgradeBonuses {
   emberSplash: boolean;
   taran: boolean;
   phantom: boolean;
+  retaliation: boolean;
 }
 
 export function getUpgradeBonuses(levels: UpgradeLevels): UpgradeBonuses {
@@ -225,6 +251,7 @@ export function getUpgradeBonuses(levels: UpgradeLevels): UpgradeBonuses {
       levels.DASH * UPGRADE_VALUES.DASH_COOLDOWN_PER_LEVEL,
     moveSpeedMultiplier:
       1 + levels.FLEET * UPGRADE_VALUES.MOVE_SPEED_PER_LEVEL,
+    invulnBonus: levels.RESILIENCE * UPGRADE_VALUES.INVULN_PER_LEVEL,
     etherealStep: levels.MANA_REGEN >= UPGRADE_SPECIAL_VALUES.LEVEL,
     etherealShield: levels.MANA_RESERVE >= UPGRADE_SPECIAL_VALUES.LEVEL,
     searingLight: levels.BRIGHT_TORCH >= UPGRADE_SPECIAL_VALUES.LEVEL,
@@ -232,6 +259,7 @@ export function getUpgradeBonuses(levels: UpgradeLevels): UpgradeBonuses {
     emberSplash: levels.EMBER >= UPGRADE_SPECIAL_VALUES.LEVEL,
     taran: levels.DASH >= UPGRADE_SPECIAL_VALUES.LEVEL,
     phantom: levels.FLEET >= UPGRADE_SPECIAL_VALUES.LEVEL,
+    retaliation: levels.RESILIENCE >= UPGRADE_SPECIAL_VALUES.LEVEL,
   };
 }
 

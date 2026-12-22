@@ -50,6 +50,7 @@ export type IconKind =
   | 'skull'
   | 'clock'
   | 'banner'
+  | 'shield'
   | 'move'
   | 'aim'
   | 'bolt';
@@ -316,6 +317,23 @@ export function createIcon(
       );
       graphics.fillStyle(0x6b4423, 1);
       graphics.fillRect(-9, -11, 3, 22);
+      break;
+
+    case 'shield':
+      graphics.fillStyle(color, 0.18);
+      graphics.fillCircle(0, 0, 11);
+      graphics.fillStyle(color, 0.95);
+      graphics.fillPoints(
+        toPoints([0, -11, 8, -7, 8, 1, 0, 11, -8, 1, -8, -7]),
+        true
+      );
+      graphics.fillStyle(UI_COLORS.void, 1);
+      graphics.fillPoints(
+        toPoints([0, -7, 4.5, -4.5, 4.5, 0.5, 0, 6.5, -4.5, 0.5, -4.5, -4.5]),
+        true
+      );
+      graphics.fillStyle(color, 0.95);
+      graphics.fillRect(-1, -5, 2, 8);
       break;
 
     case 'move':

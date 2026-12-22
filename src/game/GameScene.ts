@@ -3423,7 +3423,7 @@ export class GameScene extends Phaser.Scene {
     ) {
       this.mana -= UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_MANA_COST;
       this.shieldCooldown = UPGRADE_SPECIAL_VALUES.ETHEREAL_SHIELD_COOLDOWN;
-      this.invulnTimer = Math.max(this.invulnTimer, GAME_CONFIG.PLAYER.INVULN_DURATION);
+      this.invulnTimer = Math.max(this.invulnTimer, this.getHitInvulnDuration());
       playSynth(this, 'pickup');
       showFloatingText(this, this.playerX, this.playerY - 34, 'Эфирный щит!', '#7dd3fc');
       return;
@@ -3431,14 +3431,17 @@ export class GameScene extends Phaser.Scene {
 
     this.hp = Math.max(0, this.hp - amount);
 
-    const invulnBonus = this.boons.has('SECOND_WIND')
+    const boonInvulnBonus = this.boons.has('SECOND_WIND')
       ? BOON_EFFECTS.SECOND_WIND_INVULN_BONUS
       : 0;
-    this.invulnTimer = GAME_CONFIG.PLAYER.INVULN_DURATION + invulnBonus;
+    this.invulnTimer = this.getHitInvulnDuration() + boonInvulnBonus;
 
     playSfx(this, 'hurt');
     createDamageEffect(this, this.playerX, this.playerY);
     this.cameras.main.shake(180, 0.014);
+    if (this.upgradeBonuses.retaliation) {
+      this.pushEnemiesFromRetaliation();
+    }
 
     if (this.hp <= 0) {
       // «Последняя искра»: один раз за спуск смертельный удар не убивает.
@@ -3452,6 +3455,52 @@ export class GameScene extends Phaser.Scene {
 
       this.triggerGameOver();
     }
+  }
+
+  /** Длительность неуязвимости после удара с учётом «Стойкости». */
+  private getHitInvulnDuration(): number {
+    return GAME_CONFIG.PLAYER.INVULN_DURATION + this.upgradeBonuses.invulnBonus;
+  }
+
+  /** «Отпор»: удар по стражу расталкивает обычных врагов вокруг. */
+  private pushEnemiesFromRetaliation(): void {
+    const radius = UPGRADE_SPECIAL_VALUES.RETALIATION_RADIUS;
+    const knockback = UPGRADE_SPECIAL_VALUES.RETALIATION_KNOCKBACK;
+    const { WIDTH, HEIGHT, PADDING } = GAME_CONFIG.WORLD;
+    let hitAny = false;
+
+    for (const e of this.enemies) {
+      if (e.isBoss) continue;
+      const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y);
+      if (dist > radius) continue;
+
+      const angle = Phaser.Math.Angle.Between(this.playerX, this.playerY, e.x, e.y);
+      e.x = Phaser.Math.Clamp(
+        e.x + Math.cos(angle) * knockback,
+        PADDING,
+        WIDTH - PADDING
+      );
+      e.y = Phaser.Math.Clamp(
+        e.y + Math.sin(angle) * knockback,
+        PADDING,
+        HEIGHT - PADDING
+      );
+      e.container.setPosition(e.x, e.y);
+      hitAny = true;
+    }
+
+    if (!hitAny) return;
+    const ring = this.add
+      .circle(this.playerX, this.playerY, radius, 0x7dd3fc, 0.12)
+      .setDepth(22)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({
+      targets: ring,
+      scale: 1.15,
+      alpha: 0,
+      duration: 220,
+      onComplete: () => ring.destroy(),
+    });
   }
 
   private updateInvulnerability(time: number, dt: number): void {

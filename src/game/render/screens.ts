@@ -490,7 +490,7 @@ function createHelpModal(scene: Phaser.Scene, screen: Phaser.GameObjects.Contain
     'Эхо = (очки / 2 + 20 за босса) × множители\n' +
       'Победа — полностью, смерть — половина\n' +
       'Множители: локация, глубина, мастерство, «Спуск дня»\n' +
-      '7 улучшений · 24 достижения · 27 записей · ранги A–SSS+'
+      '8 улучшений · 24 достижения · 27 записей · ранги A–SSS+'
   );
 
   const closeButton = createButton(scene, 0, 268, 220, 46, 'ЗАКРЫТЬ', {
@@ -814,7 +814,7 @@ function createUpgradesModal(
 
   const iconByKey: Record<
     UpgradeKey,
-    'banner' | 'crystal' | 'flame' | 'bolt' | 'star' | 'dash' | 'move'
+    'banner' | 'shield' | 'crystal' | 'flame' | 'bolt' | 'star' | 'dash' | 'move'
   > = {
     MANA_REGEN: 'flame',
     MANA_RESERVE: 'crystal',
@@ -823,10 +823,11 @@ function createUpgradesModal(
     EMBER: 'star',
     DASH: 'dash',
     FLEET: 'move',
+    RESILIENCE: 'shield',
   };
 
-  // Семь улучшений не помещаются в один столбец: две колонки по четыре
-  // ряда. Карточки компактнее, но сохраняют описание, эффект и особое свойство.
+  // Восемь улучшений занимают ровные две колонки по четыре ряда.
+  // Карточки компактнее, но сохраняют описание, эффект и особое свойство.
   const CARD_W = 453;
   const CARD_H = 108;
   const cards: UpgradeCardRef[] = UPGRADE_ORDER.map((key, index) => {

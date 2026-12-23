@@ -28,6 +28,7 @@ import {
 } from './core/objectives';
 import { getTrialEffects, getTrialMultiplier, type TrialEffects, type TrialKey } from './core/trials';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
+import { notifyGameReady } from './core/yandexSdk';
 import { startAttempt, track } from './core/analytics';
 import { evaluateAchievements } from './core/achievements';
 import { getPalette } from './core/cosmetics';
@@ -3803,6 +3804,8 @@ export class GameScene extends Phaser.Scene {
       alpha: 1,
       duration: 420,
       ease: 'Quad.easeOut',
+      // Лагерь показан и доступен — сообщаем платформе Game Ready.
+      onComplete: () => notifyGameReady(),
     });
   }
 
